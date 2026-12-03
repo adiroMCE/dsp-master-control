@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>DSP Master Control - 3 Vias</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="tabs">
+    <button class="tab-btn focusable active" onclick="openTab('escucha',this)">1. ESCUCHA</button>
+    <button class="tab-btn focusable" onclick="openTab('sistema',this)">2. RUTEO / VIAS</button>
+    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button>
+  </div>
+  <div style="display:flex;align-items:center;gap:16px;">
+    <div class="telemetry" id="telemetry">DSP: --</div>
+    <button class="focusable" onclick="toggleTheme()" id="themeBtn">Modo Retro</button>
+  </div>
+</header>
+
+<main>
+  <section id="tab-escucha" class="tab-content active">
+    <div class="card">
+      <div><h2>Reproduccion Roon</h2>
+        <div style="display:flex;gap:15px;align-items:center;">
+          <img id="album-img" src="" style="width:110px;height:110px;border-radius:10px;object-fit:cover;display:none;border:1px solid var(--border);">
+          <div style="flex:1;"><h3 id="track-title">Esperando flujo Roon...</h3><p id="track-artist" style="color:var(--accent);margin-top:4px;"></p><p id="track-album" style="color:var(--muted);font-size:0.9rem;"></p></div>
+        </div>
+        <p id="track-credits" style="color:var(--muted);margin-top:12px;font-size:0.88rem;line-height:1.4;background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;">Conectando con Roon...</p>
+      </div>
+      <div><h2>Perfiles FIR</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><button class="focusable">Ref. Lineal</button><button class="focusable">Curva Harman</button><button class="focusable">Modo Cine</button><button class="focusable">Valvulas ON</button></div></div>
+    </div>
+    <div class="card" style="align-items:center;"><h2>Goniometro / Fase Estereo</h2><canvas id="gonio" width="250" height="250" style="background:#030a05;border:2px solid var(--border);border-radius:50%;"></canvas></div>
+    <div class="card">
+      <div><h2>Salida 6 Canales (DAC8x)</h2><div class="meters-grid"><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m0" style="background:var(--graves)"></div></div><span>GR L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m1" style="background:var(--graves)"></div></div><span>GR R</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m2" style="background:var(--medios)"></div></div><span>MD L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m3" style="background:var(--medios)"></div></div><span>MD R</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m4" style="background:var(--agudos)"></div></div><span>AG L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m5" style="background:var(--agudos)"></div></div><span>AG R</span></div></div></div>
+      <div><h2>Volumen Maestro</h2><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><button class="focusable" onclick="changeVol(-2)">-2dB</button><span id="vol-val" style="font-size:2rem;font-weight:bold;font-family:monospace;color:var(--accent);">-30.0 dB</span><button class="focusable" onclick="changeVol(2)">+2dB</button><button class="focusable btn-mute" id="main-mute" onclick="toggleMute()">MUTE</button></div></div>
+    </div>
+  </section>
+
+  <section id="tab-sistema" class="tab-content">
+    <div class="strips-board" id="strips-board"></div>
+  </section>
+
+  <section id="tab-ajuste" class="tab-content">
+    <div class="card"><h2>Alineacion Temporal Global (ms)</h2><p style="color:var(--muted)">Usa la pestana 2. RUTEO / VIAS para editar cada canal con su grafica PEQ.</p></div>
+  </section>
+</main>
+
+<div class="modal-bg" id="peqModal">
+  <div class="modal-box">
+    <div class="modal-top">
+      <h3 id="peqTitle" style="color:var(--accent);">Parametric EQ</h3>
+      <div style="display:flex;gap:10px;">
+        <button class="tab-btn" onclick="addPeqBand()">+ Banda</button>
+        <button class="tab-btn active" onclick="savePeq()">Aplicar en CamillaDSP</button>
+        <button class="tab-btn" onclick="closePeq()">Cerrar</button>
+      </div>
+    </div>
+    <canvas id="peqCanvas" width="880" height="260"></canvas>
+    <div class="peq-list" id="peqList"></div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
+

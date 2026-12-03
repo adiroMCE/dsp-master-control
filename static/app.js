@@ -1,0 +1,184 @@
+let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[];
+const stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
+const bandColors = ["#00e676", "#00b0ff", "#ffab00", "#ff5252", "#e040fb", "#18ffff", "#ffd740", "#69f0ae"];
+
+function openTab(n,b){
+  document.querySelectorAll(".tab-content").forEach(e=>e.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(e=>e.classList.remove("active"));
+  document.getElementById("tab-"+n).classList.add("active");
+  b.classList.add("active");
+}
+function toggleTheme(){
+  document.body.classList.toggle("retro");
+  document.getElementById("themeBtn").innerText=document.body.classList.contains("retro")?"Modo Lab":"Modo Retro";
+}
+
+function buildStrips() {
+  const b = document.getElementById("strips-board");
+  if (!b || b.innerHTML !== "") return;
+  let h = "";
+  for (let i = 0; i < 2; i++) {
+    h += `<div class="strip"><div class="strip-hdr">Input ${i+1}</div><div style="font-size:0.72rem;color:var(--muted)">RMS (dBFS)<br><strong id="in-rms-${i}" style="color:var(--text);font-size:0.9rem">-60.0</strong></div><div class="s-meter"><div class="s-fill" id="in-bar-${i}"></div></div><div style="color:var(--muted);font-size:0.75rem">Gain: 0.0 dB</div><button class="s-btn" onclick="openPeq(0)">PEQ IN</button></div>`;
+  }
+  h += `<div></div>`;
+  for (let c = 0; c < 6; c++) {
+    h += `<div class="strip">
+      <div class="strip-hdr">${stripNames[c]}</div>
+      <button class="s-btn" id="st-in0-${c}" onclick="setStrip(${c},'in_ch',0)">INPUT 1</button>
+      <button class="s-btn" id="st-in1-${c}" onclick="setStrip(${c},'in_ch',1)">INPUT 2</button>
+      <button class="s-btn" style="border-color:var(--accent);color:var(--text)" onclick="openPeq(${c})">PEQ</button>
+      <button class="s-btn" onclick="alert('Crossover Canal ${c+1}')">CROSSOVER</button>
+      <button class="s-btn" onclick="alert('FIR Canal ${c+1}')">FIR</button>
+      <div><small style="color:var(--muted)">Delay (ms)</small><div class="s-val"><button onclick="stepStrip(${c},'delay',-0.05)">-</button><span id="st-del-${c}">0.0</span><button onclick="stepStrip(${c},'delay',0.05)">+</button></div></div>
+      <div><small style="color:var(--muted)">Gain (dB)</small><div class="s-val"><button onclick="stepStrip(${c},'gain',-0.5)">-</button><span id="st-gain-${c}">0.0</span><button onclick="stepStrip(${c},'gain',0.5)">+</button></div></div>
+      <button class="s-btn" id="st-inv-${c}" onclick="setStrip(${c},'inverted',0)">INVERT</button>
+      <button class="s-btn" id="st-mut-${c}" onclick="setStrip(${c},'mute',0)">MUTE</button>
+      <div style="font-size:0.7rem;color:var(--muted)">RMS (dBFS)<br><strong id="st-rms-${c}" style="color:var(--text)">-60.0</strong></div>
+      <div class="s-meter"><div class="s-fill" id="st-bar-${c}"></div></div>
+    </div>`;
+  }
+  b.innerHTML = h;
+}
+
+async function openPeq(ch) {
+  activePeqCh = ch;
+  document.getElementById("peqTitle").innerText = "Parametric EQ — " + stripNames[ch];
+  document.getElementById("peqModal").classList.add("open");
+  const r = await fetch("/api/peq/" + ch);
+  const d = await r.json();
+  peqBands = (d.ok && d.bands.length) ? d.bands : [{type:"Peaking", freq:100, gain:0, q:1.41}];
+  renderPeq();
+}
+function closePeq() { document.getElementById("peqModal").classList.remove("open"); }
+function addPeqBand() { peqBands.push({type:"Peaking", freq:1000, gain:0.0, q:1.41}); renderPeq(); }
+function delPeqBand(idx) { peqBands.splice(idx, 1); renderPeq(); }
+function updPeq(idx, field, val) {
+  peqBands[idx][field] = (field === "type") ? val : parseFloat(val) || 0;
+  drawPeqCurve();
+}
+function renderPeq() {
+  const list = document.getElementById("peqList");
+  list.innerHTML = peqBands.map((b, i) => `
+    <div class="peq-row">
+      <div style="width:16px;height:26px;border-radius:4px;background:${bandColors[i % bandColors.length]}"></div>
+      <select onchange="updPeq(${i},'type',this.value)">
+        <option value="Peaking" ${b.type==='Peaking'?'selected':''}>PK (Peaking)</option>
+        <option value="Lowshelf" ${b.type==='Lowshelf'?'selected':''}>LS (Low Shelf)</option>
+        <option value="Highshelf" ${b.type==='Highshelf'?'selected':''}>HS (High Shelf)</option>
+        <option value="Lowpass" ${b.type==='Lowpass'?'selected':''}>LP (Low Pass)</option>
+        <option value="Highpass" ${b.type==='Highpass'?'selected':''}>HP (High Pass)</option>
+      </select>
+      <div><small style="color:var(--muted)">Freq (Hz)</small><input type="number" value="${b.freq}" step="10" oninput="updPeq(${i},'freq',this.value)"></div>
+      <div><small style="color:var(--muted)">Gain (dB)</small><input type="number" value="${b.gain}" step="0.5" oninput="updPeq(${i},'gain',this.value)"></div>
+      <div><small style="color:var(--muted)">Q</small><input type="number" value="${b.q}" step="0.1" oninput="updPeq(${i},'q',this.value)"></div>
+      <button class="s-btn mut" onclick="delPeqBand(${i})">X</button>
+    </div>
+  `).join("");
+  drawPeqCurve();
+}
+async function savePeq() {
+  await fetch("/api/peq/" + activePeqCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands:peqBands})});
+  closePeq();
+}
+
+function drawPeqCurve() {
+  const cv = document.getElementById("peqCanvas"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1; ctx.fillStyle = "#64748b"; ctx.font = "11px monospace";
+  [30, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 16000].forEach(f => {
+    const x = (Math.log10(f / 20) / 3) * W;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    ctx.fillText(f >= 1000 ? (f/1000)+"k" : f, x + 3, H - 6);
+  });
+  [-12, -6, 0, 6, 12].forEach(db => {
+    const y = H/2 - (db / 15) * (H/2);
+    ctx.strokeStyle = db === 0 ? "#475569" : "#1e293b";
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    ctx.fillText(db + "dB", 6, y - 3);
+  });
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.beginPath();
+  for (let px = 0; px <= W; px += 2) {
+    const f = 20 * Math.pow(10, (px / W) * 3);
+    let totalDb = 0;
+    peqBands.forEach(b => {
+      if (!b.freq) return;
+      const ratio = f / b.freq;
+      if (b.type === "Peaking") { const bw = Math.log2(ratio) * b.q; totalDb += b.gain / (1 + bw * bw * 4); }
+      else if (b.type === "Lowshelf") { totalDb += b.gain / (1 + Math.pow(ratio, 2 * b.q)); }
+      else if (b.type === "Highshelf") { totalDb += b.gain / (1 + Math.pow(1 / ratio, 2 * b.q)); }
+      else if (b.type === "Lowpass" && ratio > 1) { totalDb -= 12 * Math.log2(ratio); }
+      else if (b.type === "Highpass" && ratio < 1) { totalDb -= 12 * Math.log2(1 / ratio); }
+    });
+    const y = Math.max(4, Math.min(H - 4, H/2 - (totalDb / 15) * (H/2)));
+    if (px === 0) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+  }
+  ctx.stroke();
+}
+
+const gCanvas = document.getElementById("gonio"), gCtx = gCanvas.getContext("2d");
+function drawGonio(rmsL) {
+  gCtx.fillStyle = "rgba(3,10,5,0.25)"; gCtx.fillRect(0,0,250,250);
+  gCtx.strokeStyle = "rgba(0,255,102,0.18)"; gCtx.beginPath(); gCtx.moveTo(125,10); gCtx.lineTo(125,240); gCtx.moveTo(10,125); gCtx.lineTo(240,125); gCtx.stroke();
+  const amp = Math.max(0.08, Math.min(1, (rmsL + 60) / 60));
+  gCtx.strokeStyle = getComputedStyle(document.body).getPropertyValue("--crt"); gCtx.lineWidth = 2; gCtx.beginPath();
+  for (let i = 0; i < 60; i++) {
+    phaseAngle += 0.15;
+    const x = 125 + Math.sin(phaseAngle * 1.3) * Math.cos(phaseAngle * 0.7) * (90 * amp);
+    const y = 125 + Math.cos(phaseAngle * 1.1) * (90 * amp);
+    if (i === 0) gCtx.moveTo(x,y); else gCtx.lineTo(x,y);
+  }
+  gCtx.stroke();
+}
+
+async function updateAll() {
+  buildStrips();
+  try {
+    const r = await fetch("/api/status"), d = await r.json();
+    if (d.ok) {
+      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
+      currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
+      const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
+      d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
+      drawGonio(d.cap_rms[0]);
+      if (d.media) {
+        document.getElementById("track-title").innerText = d.media.title;
+        document.getElementById("track-artist").innerText = d.media.artist;
+        document.getElementById("track-album").innerText = d.media.album;
+        document.getElementById("track-credits").innerText = d.media.credits;
+        const img = document.getElementById("album-img");
+        if (d.media.image_url) { img.src = d.media.image_url; img.style.display = "block"; }
+      }
+    }
+    const rs = await fetch("/api/strips"), ds = await rs.json();
+    if (ds.ok) {
+      ds.inputs.forEach((v, i) => {
+        const db = Math.max(-60, v);
+        document.getElementById("in-rms-"+i).innerText = db.toFixed(1);
+        document.getElementById("in-bar-"+i).style.height = Math.max(4, ((db+60)/60)*100) + "%";
+      });
+      ds.outputs.forEach(o => {
+        stripCache[o.ch] = o;
+        document.getElementById("st-in0-"+o.ch).classList.toggle("on", o.in_ch === 0);
+        document.getElementById("st-in1-"+o.ch).classList.toggle("on", o.in_ch === 1);
+        document.getElementById("st-del-"+o.ch).innerText = o.delay.toFixed(2);
+        document.getElementById("st-gain-"+o.ch).innerText = o.gain.toFixed(1);
+        document.getElementById("st-inv-"+o.ch).classList.toggle("inv", o.inverted);
+        document.getElementById("st-mut-"+o.ch).classList.toggle("mut", Boolean(o.mute));
+        const db = Math.max(-60, o.rms);
+        document.getElementById("st-rms-"+o.ch).innerText = db.toFixed(1);
+
+        document.getElementById("st-bar-"+o.ch).style.height = Math.max(4, ((db+60)/60)*100) + "%";
+      });
+    }
+  } catch (e) {}
+}
+
+async function changeVol(d) { await fetch("/api/volume", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({volume: currentVol + d})}); updateAll(); }
+async function toggleMute() { await fetch("/api/mute", {method:"POST"}); updateAll(); }
+async function setStrip(ch, param, val) { await fetch("/api/strip_set", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ch, param, val})}); updateAll(); }
+function stepStrip(ch, param, delta) { setStrip(ch, param, (stripCache[ch] ? stripCache[ch][param] : 0) + delta); }
+
+setInterval(updateAll, 200);
+window.onload = () => { updateAll(); };
+
