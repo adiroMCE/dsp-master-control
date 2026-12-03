@@ -1,4 +1,4 @@
-let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[], activeXoverCh=0, xoverFilters={};
+let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[], activeXoverCh=0, xoverFilters={}, activeFirCh=0, firEnabled=false, firRequestId=0;
 const stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
 const bandColors = ["#00e676", "#00b0ff", "#ffab00", "#ff5252", "#e040fb", "#18ffff", "#ffd740", "#69f0ae"];
 
@@ -28,7 +28,7 @@ function buildStrips() {
       <button class="s-btn" id="st-in1-${c}" onclick="setStrip(${c},'in_ch',1)">INPUT 2</button>
       <button class="s-btn" style="border-color:var(--accent);color:var(--text)" onclick="openPeq(${c})">PEQ</button>
       <button class="s-btn" onclick="openXover(${c})">CROSSOVER</button>
-      <button class="s-btn" onclick="alert('FIR Canal ${c+1}')">FIR</button>
+      <button class="s-btn" id="st-fir-${c}" onclick="openFir(${c})">FIR</button>
       <div><small style="color:var(--muted)">Delay (ms)</small><div class="s-val"><button onclick="stepStrip(${c},'delay',-0.05)">-</button><span id="st-del-${c}">0.0</span><button onclick="stepStrip(${c},'delay',0.05)">+</button></div></div>
       <div><small style="color:var(--muted)">Gain (dB)</small><div class="s-val"><button onclick="stepStrip(${c},'gain',-0.5)">-</button><span id="st-gain-${c}">0.0</span><button onclick="stepStrip(${c},'gain',0.5)">+</button></div></div>
       <button class="s-btn" id="st-inv-${c}" onclick="setStrip(${c},'inverted',0)">INVERT</button>
@@ -200,6 +200,115 @@ function drawXoverCurve() {
   ctx.stroke();
 }
 
+async function openFir(ch) {
+  activeFirCh = ch;
+  const requestId = ++firRequestId;
+  document.getElementById("firTitle").innerText = "Filtro FIR — " + stripNames[ch];
+  document.getElementById("firMessage").innerText = "Cargando configuración...";
+  document.getElementById("firApplyButton").disabled = true;
+  document.getElementById("firUploadButton").disabled = true;
+  document.getElementById("firModal").classList.add("open");
+  try {
+    const [filesResponse, statusResponse] = await Promise.all([
+      fetch("/api/fir/files"),
+      fetch("/api/fir/" + ch)
+    ]);
+    const [filesData, statusData] = await Promise.all([
+      filesResponse.json(),
+      statusResponse.json()
+    ]);
+    if (!filesResponse.ok || !filesData.ok) throw new Error(filesData.error || "No se pudieron cargar los archivos WAV");
+    if (!statusResponse.ok || !statusData.ok) throw new Error(statusData.error || "No se pudo cargar el estado FIR");
+    if (requestId !== firRequestId) return;
+    renderFirFiles(filesData.files, statusData.filename);
+    setFirState(statusData.enabled);
+    if (statusData.filename && !filesData.files.includes(statusData.filename)) {
+      document.getElementById("firMessage").innerText = "El archivo configurado no está disponible en el servidor.";
+    } else {
+      document.getElementById("firMessage").innerText = "";
+    }
+    document.getElementById("firApplyButton").disabled = false;
+  } catch (error) {
+    if (requestId === firRequestId) document.getElementById("firMessage").innerText = error.message;
+  } finally {
+    if (requestId === firRequestId) document.getElementById("firUploadButton").disabled = false;
+  }
+}
+function renderFirFiles(files, selectedFilename) {
+  const select = document.getElementById("firFileSelect");
+  select.replaceChildren(new Option("Selecciona un archivo WAV", ""));
+  files.forEach(filename => select.add(new Option(filename, filename)));
+  if (files.includes(selectedFilename)) select.value = selectedFilename;
+}
+function setFirState(enabled) {
+  firEnabled = Boolean(enabled);
+  const button = document.getElementById("firStateButton");
+  button.innerText = firEnabled ? "FIR ACTIVO" : "BYPASS";
+  button.classList.toggle("on", firEnabled);
+}
+function toggleFirState() { setFirState(!firEnabled); }
+function closeFir() { document.getElementById("firModal").classList.remove("open"); }
+async function uploadFirFile() {
+  const input = document.getElementById("firFileInput");
+  const file = input.files[0];
+  const message = document.getElementById("firMessage");
+  if (!file) {
+    message.innerText = "Selecciona un archivo .wav para subir.";
+    return;
+  }
+  if (!file.name.toLowerCase().endsWith(".wav")) {
+    message.innerText = "Solo se permiten archivos .wav.";
+    return;
+  }
+
+  const button = document.getElementById("firUploadButton");
+  button.disabled = true;
+  message.innerText = "Subiendo archivo...";
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await fetch("/api/fir/files", {method:"POST", body:formData});
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "No se pudo subir el archivo");
+    const filesResponse = await fetch("/api/fir/files");
+    const filesData = await filesResponse.json();
+    if (!filesResponse.ok || !filesData.ok) throw new Error(filesData.error || "No se pudo actualizar la lista de WAV");
+    renderFirFiles(filesData.files, data.filename);
+    input.value = "";
+    message.innerText = "Archivo subido correctamente.";
+  } catch (error) {
+    message.innerText = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+async function saveFir() {
+  const message = document.getElementById("firMessage");
+  const filename = document.getElementById("firFileSelect").value;
+  if (firEnabled && !filename) {
+    message.innerText = "Selecciona un archivo WAV antes de activar FIR.";
+    return;
+  }
+
+  const button = document.getElementById("firApplyButton");
+  button.disabled = true;
+  message.innerText = "Aplicando configuración en CamillaDSP...";
+  try {
+    const response = await fetch("/api/fir/" + activeFirCh, {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({enabled:firEnabled, filename})
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "No se pudo aplicar el filtro FIR");
+    closeFir();
+    updateAll();
+  } catch (error) {
+    message.innerText = error.message;
+    button.disabled = false;
+  }
+}
+
 function drawPeqCurve() {
   const cv = document.getElementById("peqCanvas"), ctx = cv.getContext("2d");
   const W = cv.width, H = cv.height;
@@ -284,6 +393,7 @@ async function updateAll() {
         document.getElementById("st-gain-"+o.ch).innerText = o.gain.toFixed(1);
         document.getElementById("st-inv-"+o.ch).classList.toggle("inv", o.inverted);
         document.getElementById("st-mut-"+o.ch).classList.toggle("mut", Boolean(o.mute));
+        document.getElementById("st-fir-"+o.ch).classList.toggle("on", o.fir_active);
         const db = Math.max(-60, o.rms);
         document.getElementById("st-rms-"+o.ch).innerText = db.toFixed(1);
 

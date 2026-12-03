@@ -76,6 +76,30 @@
   </div>
 </div>
 
+<div class="modal-bg" id="firModal">
+  <div class="modal-box fir-modal-box">
+    <div class="modal-top">
+      <h3 id="firTitle" style="color:var(--accent);">Filtro FIR</h3>
+      <div style="display:flex;gap:10px;">
+        <button class="tab-btn active" id="firApplyButton" onclick="saveFir()" disabled>Aplicar FIR</button>
+        <button class="tab-btn" onclick="closeFir()">Cerrar</button>
+      </div>
+    </div>
+    <div class="fir-controls">
+      <label for="firFileSelect">Archivo de convolución (.wav)</label>
+      <select id="firFileSelect">
+        <option value="">Selecciona un archivo WAV</option>
+      </select>
+      <div class="fir-upload-row">
+        <input id="firFileInput" type="file" accept=".wav,audio/wav">
+        <button class="tab-btn" id="firUploadButton" onclick="uploadFirFile()">Subir .WAV</button>
+      </div>
+      <button class="fir-state-button" id="firStateButton" onclick="toggleFirState()">BYPASS</button>
+      <p id="firMessage" class="fir-message" role="status"></p>
+    </div>
+  </div>
+</div>
+
 <script src="/static/app.js"></script>
 </body>
 </html>

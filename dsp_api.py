@@ -1,8 +1,12 @@
 from flask import Blueprint, jsonify, request
 from camilladsp import CamillaClient
+from werkzeug.utils import secure_filename
 import math
+import os
 
 dsp_bp = Blueprint("dsp_bp", __name__)
+COEFFS_DIR = "/home/diro/camilladsp/coeffs"
+os.makedirs(COEFFS_DIR, exist_ok=True)
 
 XOVER_FILTERS = {
     0: {"lowpass": "corte_graves_lp"},
@@ -34,6 +38,21 @@ def get_cdsp():
     c.connect()
     return c
 
+def fir_channel_active(cfg, ch):
+    pipeline = cfg.get("pipeline", [])
+    if not isinstance(pipeline, list):
+        return False
+    filter_name = f"fir_ch{ch}"
+    return any(
+        isinstance(step, dict)
+        and step.get("type") == "Filter"
+        and isinstance(step.get("channels"), (list, tuple))
+        and ch in step["channels"]
+        and isinstance(step.get("names"), (list, tuple))
+        and filter_name in step["names"]
+        for step in pipeline
+    )
+
 @dsp_bp.route("/api/strips")
 def get_strips():
     try:
@@ -54,7 +73,8 @@ def get_strips():
                 "inverted": s.get("inverted", False),
                 "mute": s.get("mute", False),
                 "delay": flt.get(d_names[i]).get("parameters").get("delay", 0.0),
-                "rms": round(pb[i], 1) if len(pb) > i else -60.0
+                "rms": round(pb[i], 1) if len(pb) > i else -60.0,
+                "fir_active": fir_channel_active(cfg, i),
             })
         return jsonify({"ok": True, "inputs": (round(cap[0], 1), round(cap[1], 1)), "outputs": outs})
     except Exception as e:
@@ -82,6 +102,139 @@ def strip_set():
     c.config.set_active(cfg)
     c.disconnect()
     return jsonify({"ok": True})
+
+@dsp_bp.route("/api/fir/files", methods=("GET", "POST"))
+def fir_files():
+    try:
+        if request.method == "GET":
+            with os.scandir(COEFFS_DIR) as entries:
+                files = sorted(
+                    [
+                        entry.name
+                        for entry in entries
+                        if entry.is_file() and entry.name.lower().endswith(".wav")
+                    ],
+                    key=lambda filename: (filename.casefold(), filename),
+                )
+            return jsonify({"ok": True, "files": files})
+
+        uploaded = request.files.get("file")
+        if uploaded is None or not uploaded.filename:
+            return jsonify({"ok": False, "error": "Selecciona un archivo WAV"}), 400
+        if os.path.splitext(uploaded.filename)[1].lower() != ".wav":
+            return jsonify({"ok": False, "error": "Solo se permiten archivos .wav"}), 400
+        filename = secure_filename(uploaded.filename)
+        if not filename or not filename.lower().endswith(".wav"):
+            return jsonify({"ok": False, "error": "El nombre del archivo no es válido"}), 400
+
+        uploaded.save(os.path.join(COEFFS_DIR, filename))
+        return jsonify({"ok": True, "filename": filename})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+@dsp_bp.route("/api/fir/<int:ch>", methods=("GET", "POST"))
+def channel_fir(ch):
+    c = None
+    try:
+        if ch not in range(6):
+            return jsonify({"ok": False, "error": "Canal de salida no válido"}), 200
+
+        updates = None
+        if request.method == "POST":
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict) or not isinstance(data.get("enabled"), bool):
+                return jsonify({"ok": False, "error": "El estado enabled debe ser booleano"}), 200
+            enabled = data["enabled"]
+            filename = data.get("filename", "")
+            if enabled:
+                if not isinstance(filename, str) or not filename:
+                    return jsonify({"ok": False, "error": "Selecciona un archivo WAV"}), 200
+                safe_filename = secure_filename(filename)
+                if (
+                    safe_filename != filename
+                    or not filename.lower().endswith(".wav")
+                    or not os.path.isfile(os.path.join(COEFFS_DIR, filename))
+                ):
+                    return jsonify({"ok": False, "error": "El archivo WAV seleccionado no existe"}), 200
+                updates = {"enabled": True, "filename": filename}
+            else:
+                updates = {"enabled": False, "filename": ""}
+
+        c = get_cdsp()
+        try:
+            cfg = c.config.active()
+            if updates is None:
+                filters = cfg.get("filters", {})
+                pipeline = cfg.get("pipeline", [])
+            else:
+                filters = cfg.setdefault("filters", {})
+                pipeline = cfg.setdefault("pipeline", [])
+            if not isinstance(filters, dict) or not isinstance(pipeline, list):
+                raise ValueError("La configuración de filtros o pipeline no es válida")
+
+            filter_name = f"fir_ch{ch}"
+            if updates is None:
+                filter_config = filters.get(filter_name, {})
+                parameters = (
+                    filter_config.get("parameters", {})
+                    if isinstance(filter_config, dict)
+                    else {}
+                )
+                filepath = parameters.get("filename", "") if isinstance(parameters, dict) else ""
+                filename = os.path.basename(str(filepath).replace("\\", "/")) if filepath else ""
+                return jsonify({
+                    "ok": True,
+                    "enabled": fir_channel_active(cfg, ch),
+                    "filename": filename,
+                }), 200
+
+            if updates["enabled"]:
+                filters[filter_name] = {
+                    "type": "Conv",
+                    "parameters": {
+                        "type": "Wav",
+                        "filename": os.path.join(COEFFS_DIR, updates["filename"]),
+                    },
+                }
+                filter_step = next(
+                    (
+                        step for step in pipeline
+                        if isinstance(step, dict)
+                        and step.get("type") == "Filter"
+                        and isinstance(step.get("channels"), (list, tuple))
+                        and ch in step["channels"]
+                    ),
+                    None,
+                )
+                if filter_step is None:
+                    pipeline.append({"type": "Filter", "channels": [ch], "names": [filter_name]})
+                else:
+                    names = filter_step.setdefault("names", [])
+                    if not isinstance(names, list):
+                        raise ValueError("La lista names del pipeline no es válida")
+                    if filter_name not in names:
+                        names.append(filter_name)
+            else:
+                for step in pipeline:
+                    if (
+                        isinstance(step, dict)
+                        and step.get("type") == "Filter"
+                        and isinstance(step.get("channels"), (list, tuple))
+                        and ch in step["channels"]
+                        and isinstance(step.get("names"), list)
+                    ):
+                        step["names"] = [name for name in step["names"] if name != filter_name]
+
+            c.config.set_active(cfg)
+            return jsonify({
+                "ok": True,
+                "enabled": updates["enabled"],
+                "filename": updates["filename"],
+            }), 200
+        finally:
+            c.disconnect()
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 200
 
 @dsp_bp.route("/api/xover/<int:ch>", methods=("GET", "POST"))
 def channel_xover(ch):
