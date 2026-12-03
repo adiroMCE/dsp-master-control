@@ -1,4 +1,4 @@
-let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[];
+let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[], activeXoverCh=0, xoverFilters={};
 const stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
 const bandColors = ["#00e676", "#00b0ff", "#ffab00", "#ff5252", "#e040fb", "#18ffff", "#ffd740", "#69f0ae"];
 
@@ -27,7 +27,7 @@ function buildStrips() {
       <button class="s-btn" id="st-in0-${c}" onclick="setStrip(${c},'in_ch',0)">INPUT 1</button>
       <button class="s-btn" id="st-in1-${c}" onclick="setStrip(${c},'in_ch',1)">INPUT 2</button>
       <button class="s-btn" style="border-color:var(--accent);color:var(--text)" onclick="openPeq(${c})">PEQ</button>
-      <button class="s-btn" onclick="alert('Crossover Canal ${c+1}')">CROSSOVER</button>
+      <button class="s-btn" onclick="openXover(${c})">CROSSOVER</button>
       <button class="s-btn" onclick="alert('FIR Canal ${c+1}')">FIR</button>
       <div><small style="color:var(--muted)">Delay (ms)</small><div class="s-val"><button onclick="stepStrip(${c},'delay',-0.05)">-</button><span id="st-del-${c}">0.0</span><button onclick="stepStrip(${c},'delay',0.05)">+</button></div></div>
       <div><small style="color:var(--muted)">Gain (dB)</small><div class="s-val"><button onclick="stepStrip(${c},'gain',-0.5)">-</button><span id="st-gain-${c}">0.0</span><button onclick="stepStrip(${c},'gain',0.5)">+</button></div></div>
@@ -79,6 +79,125 @@ function renderPeq() {
 async function savePeq() {
   await fetch("/api/peq/" + activePeqCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands:peqBands})});
   closePeq();
+}
+
+async function openXover(ch) {
+  activeXoverCh = ch;
+  xoverFilters = {};
+  document.getElementById("xoverControls").innerHTML = "";
+  document.getElementById("xoverApplyButton").disabled = true;
+  document.getElementById("xoverTitle").innerText = "Crossover — " + stripNames[ch];
+  document.getElementById("xoverMessage").innerText = "Cargando configuración...";
+  document.getElementById("xoverModal").classList.add("open");
+  try {
+    const response = await fetch("/api/xover/" + ch);
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "No se pudo cargar el crossover");
+    if (activeXoverCh !== ch) return;
+    xoverFilters = data.filters;
+    renderXover();
+    document.getElementById("xoverApplyButton").disabled = false;
+    document.getElementById("xoverMessage").innerText = "";
+  } catch (error) {
+    if (activeXoverCh !== ch) return;
+    document.getElementById("xoverMessage").innerText = error.message;
+  }
+}
+function closeXover() { document.getElementById("xoverModal").classList.remove("open"); }
+function xoverFamily(type) {
+  return String(type || "").startsWith("Butterworth") ? "Butterworth" : "LinkwitzRiley";
+}
+function renderXover() {
+  const labels = {highpass:"Paso Alto", lowpass:"Paso Bajo"};
+  document.getElementById("xoverControls").innerHTML = Object.entries(xoverFilters).map(([kind, filter]) => `
+    <div class="xover-row">
+      <h4>${labels[kind]}</h4>
+      <label>Tipo
+        <select onchange="updXover('${kind}','type',this.value)">
+          <option value="LinkwitzRiley" ${xoverFamily(filter.type)==="LinkwitzRiley"?"selected":""}>Linkwitz-Riley</option>
+          <option value="Butterworth" ${xoverFamily(filter.type)==="Butterworth"?"selected":""}>Butterworth</option>
+        </select>
+      </label>
+      <label>Pendiente
+        <select onchange="updXover('${kind}','order',this.value)">
+          ${[2,4,6,8].map(order => `<option value="${order}" ${Number(filter.order)===order?"selected":""}>${order*6} dB/oct (Orden ${order})</option>`).join("")}
+        </select>
+      </label>
+      <label>Frecuencia (Hz)
+        <input type="number" min="20" max="20000" step="1" value="${filter.freq}" onchange="updXover('${kind}','freq',this.value)">
+      </label>
+    </div>
+  `).join("");
+  drawXoverCurve();
+}
+function updXover(kind, field, value) {
+  if (field === "type") xoverFilters[kind][field] = value;
+  else xoverFilters[kind][field] = Number(value);
+  drawXoverCurve();
+}
+async function saveXover() {
+  const message = document.getElementById("xoverMessage");
+  const filters = {};
+  for (const [kind, filter] of Object.entries(xoverFilters)) {
+    const freq = Number(filter.freq), order = Number(filter.order);
+    if (!Number.isFinite(freq) || freq < 20 || freq > 20000 || ![2,4,6,8].includes(order)) {
+      message.innerText = "Revisa las frecuencias y pendientes antes de aplicar.";
+      return;
+    }
+    filters[kind] = {type:xoverFamily(filter.type), freq, order};
+  }
+  message.innerText = "Aplicando en CamillaDSP...";
+  document.getElementById("xoverApplyButton").disabled = true;
+  try {
+    const response = await fetch("/api/xover/" + activeXoverCh, {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({filters})
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "No se pudo aplicar el crossover");
+    closeXover();
+  } catch (error) {
+    document.getElementById("xoverApplyButton").disabled = false;
+    message.innerText = error.message;
+  }
+}
+function drawXoverCurve() {
+  const canvas = document.getElementById("xoverCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "11px monospace";
+  const xFor = f => Math.log10(f / 20) / 3 * W;
+  const yFor = db => H - 12 - (Math.max(-60, Math.min(0, db)) + 60) / 60 * (H - 32);
+  ctx.fillStyle = "#64748b";
+  [20,50,100,200,500,1000,2000,5000,10000,20000].forEach(f => {
+    const x = xFor(f);
+    ctx.strokeStyle = "#1e293b";
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H - 24); ctx.stroke();
+    ctx.fillText(f >= 1000 ? (f/1000)+"k" : f, Math.min(x + 3, W - 30), H - 6);
+  });
+  [0,-12,-24,-36,-48,-60].forEach(db => {
+    const y = yFor(db);
+    ctx.strokeStyle = db === 0 ? "#475569" : "#1e293b";
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    ctx.fillStyle = "#64748b"; ctx.fillText(db + " dB", 5, y - 3);
+  });
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.beginPath();
+  for (let px = 0; px <= W; px += 2) {
+    const f = 20 * Math.pow(10, (px / W) * 3);
+    let totalDb = 0;
+    Object.entries(xoverFilters).forEach(([kind, filter]) => {
+      const ratio = kind === "lowpass" ? f / filter.freq : filter.freq / f;
+      const exponent = Math.min(300, Math.pow(ratio, Number(filter.order)));
+      totalDb += xoverFamily(filter.type) === "Butterworth"
+        ? -10 * Math.log10(1 + exponent * exponent)
+        : -20 * Math.log10(1 + exponent);
+    });
+    const y = yFor(totalDb);
+    if (px === 0) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+  }
+  ctx.stroke();
 }
 
 function drawPeqCurve() {

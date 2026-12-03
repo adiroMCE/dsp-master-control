@@ -61,6 +61,21 @@
   </div>
 </div>
 
+<div class="modal-bg" id="xoverModal">
+  <div class="modal-box xover-modal-box">
+    <div class="modal-top">
+      <h3 id="xoverTitle" style="color:var(--accent);">Crossover</h3>
+      <div style="display:flex;gap:10px;">
+        <button class="tab-btn active" id="xoverApplyButton" onclick="saveXover()" disabled>Aplicar Crossover</button>
+        <button class="tab-btn" onclick="closeXover()">Cerrar</button>
+      </div>
+    </div>
+    <canvas id="xoverCanvas" width="880" height="260"></canvas>
+    <div id="xoverControls" class="xover-controls"></div>
+    <p id="xoverMessage" class="xover-message" role="status"></p>
+  </div>
+</div>
+
 <script src="/static/app.js"></script>
 </body>
 </html>
