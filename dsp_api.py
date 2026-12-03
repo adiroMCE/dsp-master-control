@@ -14,6 +14,20 @@ XOVER_FILTERS = {
 }
 XOVER_TYPES = ("LinkwitzRiley", "Butterworth")
 XOVER_ORDERS = (2, 4, 6, 8)
+XOVER_DEFAULTS = {
+    0: {"lowpass": {"type": "LinkwitzRileyLowpass", "freq": 300, "order": 4}},
+    1: {"lowpass": {"type": "LinkwitzRileyLowpass", "freq": 300, "order": 4}},
+    2: {
+        "highpass": {"type": "LinkwitzRileyHighpass", "freq": 300, "order": 4},
+        "lowpass": {"type": "LinkwitzRileyLowpass", "freq": 3000, "order": 4},
+    },
+    3: {
+        "highpass": {"type": "LinkwitzRileyHighpass", "freq": 300, "order": 4},
+        "lowpass": {"type": "LinkwitzRileyLowpass", "freq": 3000, "order": 4},
+    },
+    4: {"highpass": {"type": "LinkwitzRileyHighpass", "freq": 3000, "order": 4}},
+    5: {"highpass": {"type": "LinkwitzRileyHighpass", "freq": 3000, "order": 4}},
+}
 
 def get_cdsp():
     c = CamillaClient("127.0.0.1", 1234)
@@ -71,71 +85,105 @@ def strip_set():
 
 @dsp_bp.route("/api/xover/<int:ch>", methods=("GET", "POST"))
 def channel_xover(ch):
-    if ch not in XOVER_FILTERS:
-        return jsonify({"ok": False, "error": "Canal de salida no válido"}), 404
-
-    updates = None
-    if request.method == "POST":
-        data = request.get_json(silent=True)
-        if not isinstance(data, dict) or not isinstance(data.get("filters"), dict):
-            return jsonify({"ok": False, "error": "Se requiere un objeto 'filters'"}), 400
-        updates = {}
-        for kind, filter_name in XOVER_FILTERS[ch].items():
-            values = data["filters"].get(kind)
-            if not isinstance(values, dict):
-                return jsonify({"ok": False, "error": f"Falta la configuración de {kind}"}), 400
-            filter_type = values.get("type")
-            suffix = "Lowpass" if kind == "lowpass" else "Highpass"
-            if filter_type in (f"LinkwitzRiley{suffix}", f"Butterworth{suffix}"):
-                filter_type = filter_type[:-len(suffix)]
-            if filter_type not in XOVER_TYPES:
-                return jsonify({"ok": False, "error": f"Tipo de filtro no válido para {kind}"}), 400
-            try:
-                freq = float(values.get("freq"))
-                order = int(values.get("order"))
-            except (TypeError, ValueError):
-                return jsonify({"ok": False, "error": f"Frecuencia u orden no válidos para {kind}"}), 400
-            if not math.isfinite(freq) or not 20 <= freq <= 20000:
-                return jsonify({"ok": False, "error": "La frecuencia debe estar entre 20 y 20000 Hz"}), 400
-            if order not in XOVER_ORDERS or str(values.get("order")) not in ("2", "4", "6", "8"):
-                return jsonify({"ok": False, "error": "El orden debe ser 2, 4, 6 u 8"}), 400
-            updates[filter_name] = {
-                "type": filter_type + suffix,
-                "freq": freq,
-                "order": order,
-            }
-
     c = None
     try:
+        if ch not in XOVER_FILTERS:
+            return jsonify({"ok": False, "error": "Canal de salida no válido"}), 404
+
+        updates = None
+        if request.method == "POST":
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict) or not isinstance(data.get("filters"), dict):
+                return jsonify({"ok": False, "error": "Se requiere un objeto 'filters'"}), 400
+            updates = {}
+            for kind, filter_name in XOVER_FILTERS[ch].items():
+                values = data["filters"].get(kind)
+                if not isinstance(values, dict):
+                    return jsonify({"ok": False, "error": f"Falta la configuración de {kind}"}), 400
+                filter_type = values.get("type")
+                suffix = "Lowpass" if kind == "lowpass" else "Highpass"
+                if filter_type in (f"LinkwitzRiley{suffix}", f"Butterworth{suffix}"):
+                    filter_type = filter_type[:-len(suffix)]
+                if filter_type not in XOVER_TYPES:
+                    return jsonify({"ok": False, "error": f"Tipo de filtro no válido para {kind}"}), 400
+                try:
+                    freq = float(values.get("freq"))
+                    order = int(values.get("order"))
+                except (TypeError, ValueError):
+                    return jsonify({"ok": False, "error": f"Frecuencia u orden no válidos para {kind}"}), 400
+                if not math.isfinite(freq) or not 20 <= freq <= 20000:
+                    return jsonify({"ok": False, "error": "La frecuencia debe estar entre 20 y 20000 Hz"}), 400
+                if order not in XOVER_ORDERS or str(values.get("order")) not in ("2", "4", "6", "8"):
+                    return jsonify({"ok": False, "error": "El orden debe ser 2, 4, 6 u 8"}), 400
+                updates[filter_name] = {
+                    "type": filter_type + suffix,
+                    "freq": freq,
+                    "order": order,
+                }
+
         c = get_cdsp()
-        cfg = c.config.active()
-        filters = cfg.get("filters", {})
-        result = {}
-        for kind, filter_name in XOVER_FILTERS[ch].items():
-            if filter_name not in filters:
-                return jsonify({"ok": False, "error": f"No existe el filtro '{filter_name}' en la configuración"}), 404
-            filter_config = filters[filter_name]
-            if not isinstance(filter_config, dict):
-                return jsonify({"ok": False, "error": f"El filtro '{filter_name}' no tiene una configuración válida"}), 500
-            parameters = filter_config.get("parameters", {})
-            if not isinstance(parameters, dict):
-                return jsonify({"ok": False, "error": f"Los parámetros de '{filter_name}' no son válidos"}), 500
-            if updates is not None:
+        try:
+            cfg = c.config.active()
+            filters = cfg.get("filters", {})
+            if not isinstance(filters, dict):
+                if updates is not None:
+                    return jsonify({"ok": False, "error": "La configuración de filtros no es válida"}), 404
+                filters = {}
+
+            result = {}
+            for kind, filter_name in XOVER_FILTERS[ch].items():
+                filter_config = filters.get(filter_name)
+                parameters = (
+                    filter_config.get("parameters")
+                    if isinstance(filter_config, dict)
+                    else None
+                )
+                if updates is None:
+                    suffix = "Lowpass" if kind == "lowpass" else "Highpass"
+                    default = XOVER_DEFAULTS[ch][kind]
+                    if isinstance(parameters, dict):
+                        filter_type = parameters.get("type")
+                        try:
+                            freq = float(parameters.get("freq"))
+                            order = int(parameters.get("order"))
+                        except (TypeError, ValueError):
+                            parameters = None
+                        else:
+                            if (
+                                filter_type not in (f"LinkwitzRiley{suffix}", f"Butterworth{suffix}")
+                                or not math.isfinite(freq)
+                                or not 20 <= freq <= 20000
+                                or order not in XOVER_ORDERS
+                                or str(parameters.get("order")) not in ("2", "4", "6", "8")
+                            ):
+                                parameters = None
+                    if parameters is None:
+                        result[kind] = default.copy()
+                    else:
+                        result[kind] = {
+                            "type": filter_type,
+                            "freq": freq,
+                            "order": order,
+                        }
+                    continue
+
+                if not isinstance(filter_config, dict) or not isinstance(parameters, dict):
+                    return jsonify({"ok": False, "error": f"No existe una configuración válida para '{filter_name}'"}), 404
                 parameters.update(updates[filter_name])
                 filter_config["parameters"] = parameters
-            result[kind] = {
-                "type": parameters.get("type"),
-                "freq": parameters.get("freq"),
-                "order": parameters.get("order"),
-            }
-        if updates is not None:
-            c.config.set_active(cfg)
-        return jsonify({"ok": True, "ch": ch, "filters": result})
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)}), 500
-    finally:
-        if c is not None:
+                result[kind] = {
+                    "type": parameters.get("type"),
+                    "freq": parameters.get("freq"),
+                    "order": parameters.get("order"),
+                }
+
+            if updates is not None:
+                c.config.set_active(cfg)
+            return jsonify({"ok": True, "ch": ch, "filters": result})
+        finally:
             c.disconnect()
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 200
 
 @dsp_bp.route("/api/peq/<int:ch>", methods=("GET", "POST"))
 def channel_peq(ch):
