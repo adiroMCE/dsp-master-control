@@ -723,7 +723,7 @@ async function updateAll() {
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
-      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms);
+      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms);
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
@@ -884,4 +884,80 @@ async function resetAllDelays() {
     });
   }
   updateAll();
+}
+
+
+function renderStudioBands() {
+  const g = document.getElementById("studio-bands-grid"); if (!g) return;
+  const arr = studioAllBands[studioActiveCh] || [];
+  if (!arr.length) {
+    g.innerHTML = `<div style="color:var(--muted);font-size:0.82rem;padding:10px;">Sin filtros PEQ en ${stripNames[studioActiveCh]}. Pulsa <strong>+ Añadir Filtro</strong> para crear uno.</div>`;
+    drawStudioEq(); return;
+  }
+  g.innerHTML = arr.map((b, i) => `<div class="studio-band-card ${i===studioSelBand?'sel':''}" onclick="studioSelBand=${i};drawStudioEq();"><div style="width:10px;height:28px;border-radius:3px;background:${bandColors[i%bandColors.length]}"></div><select onchange="studioUpdBand(${i},'type',this.value)"><option value="Peaking" ${b.type==='Peaking'?'selected':''}>Peaking</option><option value="Lowshelf" ${b.type==='Lowshelf'?'selected':''}>Lowshelf</option><option value="Highshelf" ${b.type==='Highshelf'?'selected':''}>Highshelf</option><option value="Lowpass" ${b.type==='Lowpass'?'selected':''}>Lowpass</option><option value="Highpass" ${b.type==='Highpass'?'selected':''}>Highpass</option></select><div><small style="color:var(--muted)">Freq</small><input type="number" value="${Math.round(b.freq)}" step="5" oninput="studioUpdBand(${i},'freq',this.value)"></div><div><small style="color:var(--muted)">Gain</small><input type="number" value="${Number(b.gain).toFixed(1)}" step="0.5" oninput="studioUpdBand(${i},'gain',this.value)"></div><div><small style="color:var(--muted)">Q</small><input type="number" value="${Number(b.q).toFixed(2)}" step="0.1" oninput="studioUpdBand(${i},'q',this.value)"></div><button class="s-btn mut" onclick="event.stopPropagation();studioDelBand(${i})">✕</button></div>`).join("");
+  drawStudioEq();
+}
+
+function bindStudioEqEvents() {
+  if (studioBound) return; const cv = document.getElementById("studioEqCanvas"); if (!cv) return; studioBound = true;
+  const getP = e => { const r = cv.getBoundingClientRect(), cx = e.touches?e.touches[0].clientX:e.clientX, cy = e.touches?e.touches[0].clientY:e.clientY; return {x:((cx-r.left)/r.width)*cv.width, y:((cy-r.top)/r.height)*cv.height}; };
+  cv.addEventListener("mousedown", e => { const p = getP(e), arr = studioAllBands[studioActiveCh]||[]; let best=-1, bd=26; arr.forEach((b,i)=>{const d=Math.hypot(p.x-studioFreqToX(b.freq,cv.width),p.y-studioDbToY(b.gain,cv.height));if(d<bd){bd=d;best=i;}}); if(best!==-1){studioSelBand=best;studioDragIdx=best;renderStudioBands();e.preventDefault();} });
+  window.addEventListener("mousemove", e => { if(studioDragIdx<0)return; const b=studioAllBands[studioActiveCh][studioDragIdx]; if(!b)return; const p=getP(e); b.freq=studioXToFreq(p.x,cv.width); if(b.type!=="Lowpass"&&b.type!=="Highpass")b.gain=studioYToDb(p.y,cv.height); renderStudioBands(); e.preventDefault(); });
+  window.addEventListener("mouseup", () => studioDragIdx = -1);
+  cv.addEventListener("wheel", e => { const b=(studioAllBands[studioActiveCh]||[])[studioSelBand]; if(!b)return; e.preventDefault(); b.q=Math.max(0.2,Math.min(18,Math.round((b.q+(e.deltaY<0?0.15:-0.15))*100)/100)); renderStudioBands(); }, {passive:false});
+}
+
+function drawStudioRta(pbRms) {
+  const cv = document.getElementById("studioRtaCanvas"); if (!cv || !cv.offsetParent) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height; ctx.clearRect(0,0,W,H); ctx.font="10px monospace"; ctx.textAlign="center";
+  const lE = Array.isArray(pbRms)&&pbRms.length>=2 ? Math.max(0.05,(Math.max(pbRms[0],pbRms[1])+60)/60) : 0.08;
+  const mE = Array.isArray(pbRms)&&pbRms.length>=4 ? Math.max(0.05,(Math.max(pbRms[2],pbRms[3])+60)/60) : 0.08;
+  const hE = Array.isArray(pbRms)&&pbRms.length>=6 ? Math.max(0.05,(Math.max(pbRms[4],pbRms[5])+60)/60) : 0.08;
+  const colW = (W - 60) / isoFreqs31.length;
+  isoFreqs31.forEach((f, idx) => {
+    const x = studioFreqToX(f, W); ctx.fillStyle = "#7c8ba3"; ctx.fillText(f>=1000?(f/1000)+"K":String(f), x, 12);
+    const base = idx<9?lE:(idx<21?mE:hE), mod = 0.62 + 0.38*Math.sin(phaseAngle*(0.35+idx*0.11)+idx*0.7);
+    const tSeg = Math.max(1, Math.min(16, Math.round(base * mod * 16)));
+    studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx]*0.85 + tSeg*0.15;
+    studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(1, studioRtaPeaks[idx]-0.12);
+    const bw = Math.max(8, colW - 4), sH = (H - 26) / 16;
+    for (let s = 0; s < 16; s++) {
+      const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
+      ctx.fillStyle = act ? (s>13?"#38bdf8":"#2dd4bf") : "rgba(30,48,68,0.45)";
+      ctx.fillRect(x - bw/2, H - 6 - (s+1)*sH, bw, Math.max(2, sH - 2));
+    }
+  });
+}
+
+function drawStudioEq() {
+  const cv = document.getElementById("studioEqCanvas"); if (!cv) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, pH = H - 20; ctx.clearRect(0,0,W,H); ctx.font="10px monospace"; ctx.textAlign="center";
+  isoFreqs31.forEach(f => {
+    const x = studioFreqToX(f, W); ctx.strokeStyle = [100,1000,10000].includes(f)?"rgba(148,163,184,0.45)":"rgba(51,65,85,0.45)"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,pH); ctx.stroke();
+    if ([100,1000,10000].includes(f)) { ctx.fillStyle="#94a3b8"; ctx.fillText(f+"Hz", x, H-5); }
+  });
+  ctx.textAlign="left";
+  for (let db=-14; db<=14; db+=2) {
+    const y = studioDbToY(db, H); ctx.strokeStyle = db===0?"#4ade80":"rgba(51,65,85,0.35)"; ctx.lineWidth = db===0?1.3:1;
+    ctx.beginPath(); ctx.moveTo(40,y); ctx.lineTo(W-10,y); ctx.stroke();
+    ctx.fillStyle = db===0?"#86efac":"#64748b"; ctx.fillText((db>0?"+":"")+db+"dB", 4, y+3);
+  }
+  const arr = studioAllBands[studioActiveCh] || [];
+  arr.forEach((b, i) => {
+    ctx.strokeStyle = bandColors[i%bandColors.length] + "66"; ctx.lineWidth = 1.2; ctx.beginPath();
+    for (let px=42; px<=W-14; px+=3) { const y=Math.max(2,Math.min(pH-2,studioDbToY(bandGainAt(b,studioXToFreq(px,W)),H))); if(px===42)ctx.moveTo(px,y);else ctx.lineTo(px,y); }
+    ctx.stroke();
+  });
+  ctx.strokeStyle = "#818cf8"; ctx.lineWidth = 2.6; ctx.beginPath();
+  for (let px=42; px<=W-14; px+=2) {
+    const f = studioXToFreq(px, W); let tot = 0; arr.forEach(b => tot += bandGainAt(b, f));
+    const y = Math.max(2, Math.min(pH-2, studioDbToY(tot, H))); if(px===42)ctx.moveTo(px,y);else ctx.lineTo(px,y);
+  }
+  ctx.stroke();
+  arr.forEach((b, i) => {
+    const c = bandColors[i%bandColors.length], nx = studioFreqToX(b.freq, W), ny = Math.max(8, Math.min(pH-8, studioDbToY(b.gain, H))), sel = i===studioSelBand;
+    if (sel) { ctx.beginPath(); ctx.arc(nx,ny,11,0,Math.PI*2); ctx.fillStyle=c+"44"; ctx.fill(); }
+    ctx.beginPath(); ctx.arc(nx,ny,sel?6.5:5,0,Math.PI*2); ctx.fillStyle=c; ctx.fill(); ctx.lineWidth=sel?2:1.2; ctx.strokeStyle=sel?"#fff":"#0f172a"; ctx.stroke();
+  });
 }
