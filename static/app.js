@@ -764,7 +764,6 @@ async function setFirProfile(prof) {
   }
 }
 
-window.onload = () => { updateAll(); 
 function buildAlignBoard(){
   const w=document.getElementById("align-list");if(!w||w.innerHTML!=="")return;let h="";
   for(let c=0;c<6;c++)h+=`<div class="align-row"><strong style="font-size:0.82rem;">${stripNames[c]}</strong><input type="range" id="al-rng-${c}" min="0" max="15" step="0.05" value="0" oninput="previewAlign(${c},this.value)" onchange="setStrip(${c},'delay',parseFloat(this.value))"><div class="s-val"><button onclick="stepStrip(${c},'delay',-0.05)">-</button><span id="al-val-${c}">0.00 ms (0.0 cm)</span><button onclick="stepStrip(${c},'delay',0.05)">+</button></div><button class="s-btn" id="al-inv-${c}" onclick="setStrip(${c},'inverted',0)">0° NORM</button></div>`;
@@ -792,5 +791,5 @@ async function savePermanentYaml(){
   m.innerText=d.ok?"Guardado permanente en crossover_3vias.yml (.bak creado).":`Error: ${d.error}`;
 }
 
-loadFirProfile();loadPresets(); };
+window.onload = () => { updateAll(); loadFirProfile(); loadPresets(); };
 
