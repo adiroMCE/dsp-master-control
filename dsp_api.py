@@ -414,6 +414,21 @@ def fir_profile():
 
             data = request.get_json(silent=True) or {}
             prof = str(data.get("profile", "")).strip().lower()
+            if prof in ("", "off", "none", "bypass"):
+                for ch in range(6):
+                    filter_name = f"fir_ch{ch}"
+                    for step in pipeline:
+                        if (
+                            isinstance(step, dict)
+                            and step.get("type") == "Filter"
+                            and isinstance(step.get("channels"), (list, tuple))
+                            and ch in step["channels"]
+                            and isinstance(step.get("names"), list)
+                        ):
+                            step["names"] = [n for n in step["names"] if n != filter_name]
+                c.config.set_active(cfg)
+                return jsonify({"ok": True, "profile": "", "filename": ""}), 200
+
             if prof not in FIR_PROFILES:
                 return jsonify({"ok": False, "error": "Perfil FIR desconocido"}), 200
 

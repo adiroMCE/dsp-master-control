@@ -681,19 +681,25 @@ async function loadFirProfile() {
 
 async function setFirProfile(prof) {
   const msg = document.getElementById("fir-prof-msg");
-  if (msg) msg.innerText = "Cargando filtro FIR...";
+  const currentBtn = document.getElementById("prof-" + prof);
+  const nextProf = (currentBtn && currentBtn.classList.contains("active")) ? "off" : prof;
+  if (msg) msg.innerText = nextProf === "off" ? "Liberando filtro FIR..." : "Cargando filtro FIR...";
   try {
     const r = await fetch("/api/fir/profile", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({profile: prof})
+      body: JSON.stringify({profile: nextProf})
     });
     const d = await r.json();
     if (d.ok) {
       document.querySelectorAll(".fir-prof-btn").forEach(b => b.classList.remove("active"));
-      const btn = document.getElementById("prof-" + prof);
-      if (btn) btn.classList.add("active");
-      if (msg) msg.innerText = "Activo: " + d.filename;
+      if (d.profile) {
+        const btn = document.getElementById("prof-" + d.profile);
+        if (btn) btn.classList.add("active");
+        if (msg) msg.innerText = "Activo: " + d.filename;
+      } else if (msg) {
+        msg.innerText = "Bypass FIR (sin filtro activo)";
+      }
       updateAll();
     } else if (msg) {
       msg.innerText = "Error: " + (d.error || "No se pudo aplicar");
