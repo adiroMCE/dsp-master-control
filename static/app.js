@@ -371,96 +371,227 @@ function drawGonio(rmsL) {
 function drawAnalogVU(canvasId, label, dbVal, stateObj) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
-  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = canvas.clientWidth || 240;
+  const cssH = canvas.clientHeight || 156;
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  const W = cssW, H = cssH;
+
+  // Balistica analogica Luxman (ataque 300ms + inercia amortiguada + caida suave)
   const now = performance.now();
-  const elapsed = stateObj.lastTime ? Math.min((now - stateObj.lastTime) / 1000, 0.1) : 1 / 60;
-  const level = Number(dbVal);
-  const targetDb = Number.isFinite(level) ? Math.max(-20, Math.min(3, level)) : -20;
+  const elapsed = stateObj.lastTime ? Math.min((now - stateObj.lastTime) / 1000, 0.08) : 1 / 60;
+  const rawDb = Number(dbVal);
+  // Calibracion Hi-Fi: -12 dBFS = 0 VU para que baile en la zona musical (-7 a +2 dB)
+  const calibratedDb = Number.isFinite(rawDb) ? rawDb + 12.0 : -20;
+  const targetDb = Math.max(-20, Math.min(3.5, calibratedDb));
   const currentDb = Number.isFinite(stateObj.needleDb) ? stateObj.needleDb : -20;
-  const timeConstant = targetDb > currentDb ? 0.035 : 0.32;
-  stateObj.needleDb = currentDb + (targetDb - currentDb) * (1 - Math.exp(-elapsed / timeConstant));
+  stateObj.vel = Number.isFinite(stateObj.vel) ? stateObj.vel : 0;
+
+  const stiffness = targetDb > currentDb ? 135 : 42;
+  const damping = targetDb > currentDb ? 16.5 : 11.5;
+  const accel = (targetDb - currentDb) * stiffness - stateObj.vel * damping;
+  stateObj.vel += accel * elapsed;
+  stateObj.needleDb = Math.max(-20.4, Math.min(3.6, currentDb + stateObj.vel * elapsed));
+  if (targetDb > 0.2) stateObj.peakHold = now;
   stateObj.lastTime = now;
 
   ctx.clearRect(0, 0, W, H);
-  const background = ctx.createLinearGradient(0, 0, 0, H);
-  background.addColorStop(0, "#f5b041");
-  background.addColorStop(1, "#9c640c");
-  ctx.fillStyle = background;
+
+  // 1. Bisel exterior aluminio cepillado Luxman
+  const bezel = ctx.createLinearGradient(0, 0, 0, H);
+  bezel.addColorStop(0, "#e5e2dc");
+  bezel.addColorStop(0.5, "#b8b3a8");
+  bezel.addColorStop(1, "#7c776d");
+  ctx.fillStyle = bezel;
   ctx.fillRect(0, 0, W, H);
 
-  const cx = W / 2, cy = H * 0.9, radius = H * 0.69;
-  const scale = [[-20, -150], [-10, -115], [-7, -96], [-5, -80], [-3, -65], [0, -48], [1, -34], [3, -20]];
+  // Tornillos esquineros de chasis
+  [[8, 8], [W - 8, 8], [8, H - 8], [W - 8, H - 8]].forEach(([sx, sy]) => {
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = "#56524b";
+    ctx.fill();
+    ctx.strokeStyle = "#2d2a26";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(sx - 1.6, sy - 1.2);
+    ctx.lineTo(sx + 1.6, sy + 1.2);
+    ctx.stroke();
+  });
+
+  // 2. Ventana interna y fondo marfil/ambar iluminado por lampara calida
+  const pad = 11;
+  const iw = W - pad * 2, ih = H - pad * 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(pad, pad, iw, ih, 5);
+  ctx.clip();
+
+  const lamp = ctx.createRadialGradient(W * 0.5, H * 0.22, 8, W * 0.5, H * 0.52, W * 0.65);
+  lamp.addColorStop(0, "#fff9e2");
+  lamp.addColorStop(0.55, "#f6dd95");
+  lamp.addColorStop(0.88, "#dfb352");
+  lamp.addColorStop(1, "#b48228");
+  ctx.fillStyle = lamp;
+  ctx.fillRect(pad, pad, iw, ih);
+
+  // Sombra interior del marco profundo
+  ctx.strokeStyle = "rgba(38, 22, 5, 0.55)";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(pad, pad, iw, ih);
+
+  // 3. Geometria de arco y escala logaritmica Luxman (-20 a +3 dB)
+  const cx = W / 2;
+  const cy = H * 0.94;
+  const radius = Math.min(W * 0.44, H * 0.72);
+  const scale = [
+    [-20, -142], [-15, -128], [-10, -112], [-7, -98],
+    [-5, -86], [-3, -73], [-1, -61], [0, -54],
+    [1, -46], [2, -39], [3, -32]
+  ];
   const angleForDb = value => {
-    const db = Math.max(-20, Math.min(3, value));
+    const db = Math.max(-20.4, Math.min(3.6, value));
     for (let i = 1; i < scale.length; i++) {
       if (db <= scale[i][0]) {
-        const [fromDb, fromAngle] = scale[i - 1];
-        const [toDb, toAngle] = scale[i];
-        const ratio = (db - fromDb) / (toDb - fromDb);
-        return (fromAngle + ratio * (toAngle - fromAngle)) * Math.PI / 180;
+        const [d0, a0] = scale[i - 1];
+        const [d1, a1] = scale[i];
+        return (a0 + ((db - d0) / (d1 - d0)) * (a1 - a0)) * Math.PI / 180;
       }
     }
     return scale[scale.length - 1][1] * Math.PI / 180;
   };
-  const marks = [-20, -10, -7, -5, -3, 0, 1, 3];
-  ctx.lineCap = "round";
+
+  // Arco principal negro (-20 a 0 dB) y arco rojo (0 a +3 dB)
+  ctx.lineCap = "butt";
   ctx.beginPath();
-  ctx.arc(cx, cy, radius, angleForDb(-20), angleForDb(3));
-  ctx.strokeStyle = "#4a2d0b";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, angleForDb(0), angleForDb(3));
-  ctx.strokeStyle = "#9e1b12";
-  ctx.lineWidth = 3;
+  ctx.arc(cx, cy, radius, angleForDb(-20), angleForDb(0));
+  ctx.strokeStyle = "#1c1610";
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  for (let value = -20; value <= 3; value++) {
-    const angle = angleForDb(value);
-    const major = marks.includes(value);
-    const innerRadius = radius - (major ? 12 : 6);
-    const x1 = cx + Math.cos(angle) * radius;
-    const y1 = cy + Math.sin(angle) * radius;
-    const x2 = cx + Math.cos(angle) * innerRadius;
-    const y2 = cy + Math.sin(angle) * innerRadius;
-    const hot = value >= 0;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 0.6, angleForDb(0), angleForDb(3));
+  ctx.strokeStyle = "#c91e1e";
+  ctx.lineWidth = 3.6;
+  ctx.stroke();
+
+  // Arco secundario fino inferior
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 5, angleForDb(-20), angleForDb(0));
+  ctx.strokeStyle = "rgba(28, 22, 16, 0.45)";
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+
+  // Marcas y numeros
+  const majorMarks = [-20, -10, -7, -5, -3, -1, 0, 1, 2, 3];
+  const minorMarks = [-15, -12, -8, -6, -4, -2, 0.5, 1.5, 2.5];
+
+  minorMarks.forEach(m => {
+    const a = angleForDb(m);
+    const isRed = m > 0;
     ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.strokeStyle = hot ? "#9e1b12" : "#4a2d0b";
-    ctx.lineWidth = major ? 1.6 : 1;
+    ctx.moveTo(cx + Math.cos(a) * (radius - 4), cy + Math.sin(a) * (radius - 4));
+    ctx.lineTo(cx + Math.cos(a) * (radius + 3), cy + Math.sin(a) * (radius + 3));
+    ctx.strokeStyle = isRed ? "#c91e1e" : "#2b2116";
+    ctx.lineWidth = 1;
     ctx.stroke();
-    if (major) {
-      const textRadius = radius - 25;
-      const text = value > 0 ? "+" + value : String(value);
-      ctx.fillStyle = hot ? "#8f1710" : "#3e290f";
-      ctx.font = "12px Georgia, serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, cx + Math.cos(angle) * textRadius, cy + Math.sin(angle) * textRadius);
-    }
-  }
+  });
 
-  ctx.fillStyle = "#3e290f";
-  ctx.font = "bold 18px Georgia, serif";
+  ctx.font = "700 9.5px 'Segoe UI', Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("VU", cx - 36, H * 0.76);
-  ctx.font = "bold 11px Georgia, serif";
-  ctx.fillText(label, cx, H - 6);
 
-  const needleAngle = angleForDb(stateObj.needleDb);
-  const needleLength = radius - 36;
+  majorMarks.forEach(m => {
+    const a = angleForDb(m);
+    const isRed = m > 0;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (radius - 5), cy + Math.sin(a) * (radius - 5));
+    ctx.lineTo(cx + Math.cos(a) * (radius + 6), cy + Math.sin(a) * (radius + 6));
+    ctx.strokeStyle = isRed ? "#c91e1e" : "#1a140e";
+    ctx.lineWidth = m === 0 ? 2.2 : 1.5;
+    ctx.stroke();
+
+    const tx = cx + Math.cos(a) * (radius + 15);
+    const ty = cy + Math.sin(a) * (radius + 15);
+    ctx.fillStyle = isRed ? "#c91e1e" : "#1a140e";
+    const txt = m > 0 ? `+${m}` : `${m}`;
+    ctx.fillText(txt, tx, ty);
+  });
+
+  // Serigrafia Luxman en el dial
+  ctx.fillStyle = "#2b2013";
+  ctx.font = "700 8px 'Georgia', serif";
+  ctx.fillText("LUXMAN", cx, cy - radius * 0.54);
+  ctx.font = "600 7px 'Segoe UI', sans-serif";
+  ctx.fillStyle = "rgba(43, 32, 19, 0.78)";
+  ctx.fillText(`dB   •   ${label}`, cx, cy - radius * 0.36);
+
+  // LED PEAK (+0 dB) en esquina superior derecha
+  const peakActive = stateObj.peakHold && (now - stateObj.peakHold) < 260;
+  const ledX = W - pad - 14, ledY = pad + 13;
   ctx.beginPath();
-  ctx.moveTo(cx, cy + 2);
-  ctx.lineTo(cx + Math.cos(needleAngle) * needleLength, cy + Math.sin(needleAngle) * needleLength);
-  ctx.strokeStyle = "#100b06";
-  ctx.lineWidth = 1.7;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-  ctx.fillStyle = "#100b06";
+  ctx.arc(ledX, ledY, 3.2, 0, Math.PI * 2);
+  ctx.fillStyle = peakActive ? "#ff2a1f" : "#5a1d19";
   ctx.fill();
+  if (peakActive) {
+    ctx.beginPath();
+    ctx.arc(ledX, ledY, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 42, 31, 0.38)";
+    ctx.fill();
+  }
+  ctx.fillStyle = "#3a2915";
+  ctx.font = "700 6.5px sans-serif";
+  ctx.fillText("PEAK", ledX, ledY + 8);
+
+  // 4. Aguja Luxman rojo bermellon con sombra proyectada 3D
+  const nAngle = angleForDb(stateObj.needleDb);
+  const tipR = radius + 4;
+  const tailR = 10;
+
+  // Sombra de la aguja sobre el papel
+  ctx.save();
+  ctx.translate(2.5, 3.5);
+  ctx.beginPath();
+  ctx.moveTo(cx - Math.cos(nAngle) * tailR, cy - Math.sin(nAngle) * tailR);
+  ctx.lineTo(cx + Math.cos(nAngle) * tipR, cy + Math.sin(nAngle) * tipR);
+  ctx.strokeStyle = "rgba(35, 20, 5, 0.28)";
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.restore();
+
+  // Aguja principal
+  ctx.beginPath();
+  ctx.moveTo(cx - Math.cos(nAngle) * tailR, cy - Math.sin(nAngle) * tailR);
+  ctx.lineTo(cx + Math.cos(nAngle) * tipR, cy + Math.sin(nAngle) * tipR);
+  ctx.strokeStyle = "#d92b1c";
+  ctx.lineWidth = 1.9;
+  ctx.lineCap = "round";
+  ctx.stroke();
+
+  // Cubierta inferior del pivote (estilo semicilindro negro Luxman)
+  ctx.beginPath();
+  ctx.arc(cx, cy, 15, Math.PI, 0);
+  ctx.fillStyle = "#181410";
+  ctx.fill();
+  ctx.strokeStyle = "#8c8273";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Reflejo sutil de cristal superior
+  const glass = ctx.createLinearGradient(0, pad, 0, pad + ih * 0.42);
+  glass.addColorStop(0, "rgba(255, 255, 255, 0.28)");
+  glass.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+  ctx.fillStyle = glass;
+  ctx.fillRect(pad, pad, iw, ih * 0.42);
+
+  ctx.restore();
+  ctx.restore();
 }
 
 function updateAnalogVULevels(left, right) {
