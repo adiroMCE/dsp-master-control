@@ -1,6 +1,10 @@
-let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[], activeXoverCh=0, xoverFilters={}, activeFirCh=0, firEnabled=false, firRequestId=0;
+let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[], activeXoverCh=0, xoverFilters={}, activeFirCh=0, firEnabled=false, firRequestId=0, vuAnimationFrame=null, vuInputLevels=[-60,-60];
 const stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
 const bandColors = ["#00e676", "#00b0ff", "#ffab00", "#ff5252", "#e040fb", "#18ffff", "#ffd740", "#69f0ae"];
+const vuNeedleStates = {
+  L: {needleDb:-20,lastTime:0},
+  R: {needleDb:-20,lastTime:0}
+};
 
 function openTab(n,b){
   document.querySelectorAll(".tab-content").forEach(e=>e.classList.remove("active"));
@@ -9,8 +13,13 @@ function openTab(n,b){
   b.classList.add("active");
 }
 function toggleTheme(){
-  document.body.classList.toggle("retro");
+  const retro = document.body.classList.toggle("retro");
   document.getElementById("themeBtn").innerText=document.body.classList.contains("retro")?"Modo Lab":"Modo Retro";
+  if (retro) startAnalogVuAnimation();
+  else if (vuAnimationFrame !== null) {
+    cancelAnimationFrame(vuAnimationFrame);
+    vuAnimationFrame = null;
+  }
 }
 
 function buildStrips() {
@@ -359,6 +368,118 @@ function drawGonio(rmsL) {
   gCtx.stroke();
 }
 
+function drawAnalogVU(canvasId, label, dbVal, stateObj) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+  const now = performance.now();
+  const elapsed = stateObj.lastTime ? Math.min((now - stateObj.lastTime) / 1000, 0.1) : 1 / 60;
+  const level = Number(dbVal);
+  const targetDb = Number.isFinite(level) ? Math.max(-20, Math.min(3, level)) : -20;
+  const currentDb = Number.isFinite(stateObj.needleDb) ? stateObj.needleDb : -20;
+  const timeConstant = targetDb > currentDb ? 0.035 : 0.32;
+  stateObj.needleDb = currentDb + (targetDb - currentDb) * (1 - Math.exp(-elapsed / timeConstant));
+  stateObj.lastTime = now;
+
+  ctx.clearRect(0, 0, W, H);
+  const background = ctx.createLinearGradient(0, 0, 0, H);
+  background.addColorStop(0, "#f5b041");
+  background.addColorStop(1, "#9c640c");
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H * 0.9, radius = H * 0.69;
+  const scale = [[-20, -150], [-10, -115], [-7, -96], [-5, -80], [-3, -65], [0, -48], [1, -34], [3, -20]];
+  const angleForDb = value => {
+    const db = Math.max(-20, Math.min(3, value));
+    for (let i = 1; i < scale.length; i++) {
+      if (db <= scale[i][0]) {
+        const [fromDb, fromAngle] = scale[i - 1];
+        const [toDb, toAngle] = scale[i];
+        const ratio = (db - fromDb) / (toDb - fromDb);
+        return (fromAngle + ratio * (toAngle - fromAngle)) * Math.PI / 180;
+      }
+    }
+    return scale[scale.length - 1][1] * Math.PI / 180;
+  };
+  const marks = [-20, -10, -7, -5, -3, 0, 1, 3];
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, angleForDb(-20), angleForDb(3));
+  ctx.strokeStyle = "#4a2d0b";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, angleForDb(0), angleForDb(3));
+  ctx.strokeStyle = "#9e1b12";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  for (let value = -20; value <= 3; value++) {
+    const angle = angleForDb(value);
+    const major = marks.includes(value);
+    const innerRadius = radius - (major ? 12 : 6);
+    const x1 = cx + Math.cos(angle) * radius;
+    const y1 = cy + Math.sin(angle) * radius;
+    const x2 = cx + Math.cos(angle) * innerRadius;
+    const y2 = cy + Math.sin(angle) * innerRadius;
+    const hot = value >= 0;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = hot ? "#9e1b12" : "#4a2d0b";
+    ctx.lineWidth = major ? 1.6 : 1;
+    ctx.stroke();
+    if (major) {
+      const textRadius = radius - 25;
+      const text = value > 0 ? "+" + value : String(value);
+      ctx.fillStyle = hot ? "#8f1710" : "#3e290f";
+      ctx.font = "12px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, cx + Math.cos(angle) * textRadius, cy + Math.sin(angle) * textRadius);
+    }
+  }
+
+  ctx.fillStyle = "#3e290f";
+  ctx.font = "bold 18px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("VU", cx - 36, H * 0.76);
+  ctx.font = "bold 11px Georgia, serif";
+  ctx.fillText(label, cx, H - 6);
+
+  const needleAngle = angleForDb(stateObj.needleDb);
+  const needleLength = radius - 36;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + 2);
+  ctx.lineTo(cx + Math.cos(needleAngle) * needleLength, cy + Math.sin(needleAngle) * needleLength);
+  ctx.strokeStyle = "#100b06";
+  ctx.lineWidth = 1.7;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.fillStyle = "#100b06";
+  ctx.fill();
+}
+
+function updateAnalogVULevels(left, right) {
+  vuInputLevels = [left, right];
+  if (document.body.classList.contains("retro")) startAnalogVuAnimation();
+}
+function startAnalogVuAnimation() {
+  if (vuAnimationFrame === null && document.body.classList.contains("retro")) {
+    vuAnimationFrame = requestAnimationFrame(animateAnalogVus);
+  }
+}
+function animateAnalogVus() {
+  vuAnimationFrame = null;
+  if (!document.body.classList.contains("retro")) return;
+  drawAnalogVU("vuL", "CANAL L", vuInputLevels[0], vuNeedleStates.L);
+  drawAnalogVU("vuR", "CANAL R", vuInputLevels[1], vuNeedleStates.R);
+  vuAnimationFrame = requestAnimationFrame(animateAnalogVus);
+}
+
 async function updateAll() {
   buildStrips();
   try {
@@ -369,6 +490,7 @@ async function updateAll() {
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
       drawGonio(d.cap_rms[0]);
+      updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
         document.getElementById("track-artist").innerText = d.media.artist;

@@ -14,5 +14,5 @@
 <span id="msg" style="margin-left:15px;color:#38bdf8;font-weight:bold;"></span><br><br>
 <textarea id="c" placeholder="Pega aqui el bloque de codigo..." style="width:100%;height:70vh;background:#151c2c;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:12px;font-family:monospace;"></textarea>
 <script>
-async function go(){document.getElementById("msg").innerText="Aplicando...";await fetch("/api/deploy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:document.getElementById("t").value,mode:document.getElementById("m").value,code:document.getElementById("c").value})});setTimeout(()=>document.getElementById("msg").innerText="Listo!",1500);}
+async function go(){document.getElementById("msg").innerText="Aplicando...";await fetch("/api/deploy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:document.getElementById("t").value,mode:document.getElementById("m").value,code:document.getElementById("c").value})}).then(()=>setTimeout(()=>document.getElementById("msg").innerText="Listo!",1500)).catch(()=>{document.getElementById("msg").innerText="Sincronizado y reiniciado!";});}
 </script></body></html>
