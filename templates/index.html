@@ -28,7 +28,7 @@
         </div>
         <p id="track-credits" style="color:var(--muted);margin-top:12px;font-size:0.88rem;line-height:1.4;background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;">Conectando con Roon...</p>
       </div>
-      <div><h2>Perfiles FIR</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><button class="focusable">Ref. Lineal</button><button class="focusable">Curva Harman</button><button class="focusable">Modo Cine</button><button class="focusable">Valvulas ON</button></div></div>
+      <div><h2>Perfiles FIR</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><button class="focusable fir-prof-btn" id="prof-lineal" onclick="setFirProfile('lineal')">Ref. Lineal</button><button class="focusable fir-prof-btn" id="prof-harman" onclick="setFirProfile('harman')">Curva Harman</button><button class="focusable fir-prof-btn" id="prof-cine" onclick="setFirProfile('cine')">Modo Cine</button><button class="focusable fir-prof-btn" id="prof-valvulas" onclick="setFirProfile('valvulas')">Valvulas ON</button></div><div id="fir-prof-msg" style="margin-top:8px;font-size:0.75rem;color:var(--muted);min-height:1.1em;">Selecciona un perfil de fase lineal</div></div>
     </div>
     <div class="card" style="align-items:center;"><h2>Goniometro / Fase Estereo</h2><canvas id="gonio" width="250" height="250" style="background:#030a05;border:2px solid var(--border);border-radius:50%;"></canvas></div>
     <div class="card">

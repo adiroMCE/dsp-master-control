@@ -387,3 +387,67 @@ def channel_peq(ch):
     c.config.set_active(cfg)
     c.disconnect()
     return jsonify({"ok": True})
+
+
+FIR_PROFILES = {
+    "lineal": "01_Ref_Lineal.wav",
+    "harman": "02_Curva_Harman.wav",
+    "cine": "03_Modo_Cine.wav",
+    "valvulas": "04_Valvulas_ON.wav",
+}
+
+@dsp_bp.route("/api/fir/profile", methods=("GET", "POST"))
+def fir_profile():
+    c = None
+    try:
+        c = get_cdsp()
+        try:
+            cfg = c.config.active()
+            filters = cfg.setdefault("filters", {})
+            pipeline = cfg.setdefault("pipeline", [])
+
+            if request.method == "GET":
+                f0 = filters.get("fir_ch0", {}).get("parameters", {}).get("filename", "")
+                fname = os.path.basename(str(f0).replace("\\", "/")) if f0 else ""
+                active_prof = next((k for k, v in FIR_PROFILES.items() if v == fname and fir_channel_active(cfg, 0)), "")
+                return jsonify({"ok": True, "profile": active_prof, "filename": fname}), 200
+
+            data = request.get_json(silent=True) or {}
+            prof = str(data.get("profile", "")).strip().lower()
+            if prof not in FIR_PROFILES:
+                return jsonify({"ok": False, "error": "Perfil FIR desconocido"}), 200
+
+            target_file = FIR_PROFILES[prof]
+            full_path = os.path.join(COEFFS_DIR, target_file)
+            if not os.path.isfile(full_path):
+                return jsonify({"ok": False, "error": f"Falta archivo {target_file}"}), 200
+
+            for ch in range(6):
+                filter_name = f"fir_ch{ch}"
+                filters[filter_name] = {
+                    "type": "Conv",
+                    "parameters": {"type": "Wav", "filename": full_path},
+                }
+                filter_step = next(
+                    (
+                        step for step in pipeline
+                        if isinstance(step, dict)
+                        and step.get("type") == "Filter"
+                        and isinstance(step.get("channels"), (list, tuple))
+                        and ch in step["channels"]
+                    ),
+                    None,
+                )
+                if filter_step is None:
+                    pipeline.append({"type": "Filter", "channels": [ch], "names": [filter_name]})
+                else:
+                    names = filter_step.setdefault("names", [])
+                    if filter_name not in names:
+                        names.append(filter_name)
+
+            c.config.set_active(cfg)
+            return jsonify({"ok": True, "profile": prof, "filename": target_file}), 200
+        finally:
+            c.disconnect()
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 200

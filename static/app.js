@@ -662,5 +662,46 @@ async function setStrip(ch, param, val) { await fetch("/api/strip_set", {method:
 function stepStrip(ch, param, delta) { setStrip(ch, param, (stripCache[ch] ? stripCache[ch][param] : 0) + delta); }
 
 setInterval(updateAll, 200);
-window.onload = () => { updateAll(); };
+
+async function loadFirProfile() {
+  try {
+    const r = await fetch("/api/fir/profile");
+    const d = await r.json();
+    if (d.ok) {
+      document.querySelectorAll(".fir-prof-btn").forEach(b => b.classList.remove("active"));
+      if (d.profile) {
+        const btn = document.getElementById("prof-" + d.profile);
+        if (btn) btn.classList.add("active");
+        const msg = document.getElementById("fir-prof-msg");
+        if (msg) msg.innerText = "Activo: " + d.filename;
+      }
+    }
+  } catch (e) {}
+}
+
+async function setFirProfile(prof) {
+  const msg = document.getElementById("fir-prof-msg");
+  if (msg) msg.innerText = "Cargando filtro FIR...";
+  try {
+    const r = await fetch("/api/fir/profile", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({profile: prof})
+    });
+    const d = await r.json();
+    if (d.ok) {
+      document.querySelectorAll(".fir-prof-btn").forEach(b => b.classList.remove("active"));
+      const btn = document.getElementById("prof-" + prof);
+      if (btn) btn.classList.add("active");
+      if (msg) msg.innerText = "Activo: " + d.filename;
+      updateAll();
+    } else if (msg) {
+      msg.innerText = "Error: " + (d.error || "No se pudo aplicar");
+    }
+  } catch (e) {
+    if (msg) msg.innerText = "Error de conexion con DSP";
+  }
+}
+
+window.onload = () => { updateAll(); loadFirProfile(); };
 
