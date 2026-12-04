@@ -793,3 +793,15 @@ async function savePermanentYaml(){
 
 window.onload = () => { updateAll(); loadFirProfile(); loadPresets(); };
 
+
+
+async function resetAllDelays() {
+  for (let c = 0; c < 6; c++) {
+    await fetch("/api/strip_set", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ch: c, param: "delay", val: 0.0})
+    });
+  }
+  updateAll();
+}
