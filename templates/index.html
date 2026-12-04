@@ -32,7 +32,7 @@
     </div>
     <div class="card" style="align-items:center;"><h2>Goniometro / Fase Estereo</h2><canvas id="gonio" width="250" height="250" style="background:#030a05;border:2px solid var(--border);border-radius:50%;"></canvas></div>
     <div class="card">
-      <div><h2>Salida 6 Canales (DAC8x)</h2><div class="meters-grid"><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m0" style="background:var(--graves)"></div></div><span>GR L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m1" style="background:var(--graves)"></div></div><span>GR R</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m2" style="background:var(--medios)"></div></div><span>MD L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m3" style="background:var(--medios)"></div></div><span>MD R</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m4" style="background:var(--agudos)"></div></div><span>AG L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m5" style="background:var(--agudos)"></div></div><span>AG R</span></div></div><div id="analog-vu-wrap"><canvas id="vuL" width="220" height="145"></canvas><canvas id="vuR" width="220" height="145"></canvas></div></div>
+      <div><h2>Salida 6 Canales (DAC8x)</h2><div class="meters-grid"><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m0" style="background:var(--graves)"></div></div><span>GR L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m1" style="background:var(--graves)"></div></div><span>GR R</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m2" style="background:var(--medios)"></div></div><span>MD L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m3" style="background:var(--medios)"></div></div><span>MD R</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m4" style="background:var(--agudos)"></div></div><span>AG L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m5" style="background:var(--agudos)"></div></div><span>AG R</span></div></div></div>
       <div><h2>Volumen Maestro</h2><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><button class="focusable" onclick="changeVol(-2)">-2dB</button><span id="vol-val" style="font-size:2rem;font-weight:bold;font-family:monospace;color:var(--accent);">-30.0 dB</span><button class="focusable" onclick="changeVol(2)">+2dB</button><button class="focusable btn-mute" id="main-mute" onclick="toggleMute()">MUTE</button></div></div>
     </div>
   </section>
@@ -58,45 +58,6 @@
     </div>
     <canvas id="peqCanvas" width="880" height="260"></canvas>
     <div class="peq-list" id="peqList"></div>
-  </div>
-</div>
-
-<div class="modal-bg" id="xoverModal">
-  <div class="modal-box xover-modal-box">
-    <div class="modal-top">
-      <h3 id="xoverTitle" style="color:var(--accent);">Crossover</h3>
-      <div style="display:flex;gap:10px;">
-        <button class="tab-btn active" id="xoverApplyButton" onclick="saveXover()" disabled>Aplicar Crossover</button>
-        <button class="tab-btn" onclick="closeXover()">Cerrar</button>
-      </div>
-    </div>
-    <canvas id="xoverCanvas" width="880" height="260"></canvas>
-    <div id="xoverControls" class="xover-controls"></div>
-    <p id="xoverMessage" class="xover-message" role="status"></p>
-  </div>
-</div>
-
-<div class="modal-bg" id="firModal">
-  <div class="modal-box fir-modal-box">
-    <div class="modal-top">
-      <h3 id="firTitle" style="color:var(--accent);">Filtro FIR</h3>
-      <div style="display:flex;gap:10px;">
-        <button class="tab-btn active" id="firApplyButton" onclick="saveFir()" disabled>Aplicar FIR</button>
-        <button class="tab-btn" onclick="closeFir()">Cerrar</button>
-      </div>
-    </div>
-    <div class="fir-controls">
-      <label for="firFileSelect">Archivo de convolución (.wav)</label>
-      <select id="firFileSelect">
-        <option value="">Selecciona un archivo WAV</option>
-      </select>
-      <div class="fir-upload-row">
-        <input id="firFileInput" type="file" accept=".wav,audio/wav">
-        <button class="tab-btn" id="firUploadButton" onclick="uploadFirFile()">Subir .WAV</button>
-      </div>
-      <button class="fir-state-button" id="firStateButton" onclick="toggleFirState()">BYPASS</button>
-      <p id="firMessage" class="fir-message" role="status"></p>
-    </div>
   </div>
 </div>
 
