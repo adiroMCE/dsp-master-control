@@ -49,47 +49,98 @@ function buildStrips() {
   b.innerHTML = h;
 }
 
+let selectedPeqIdx = 0, draggingPeqIdx = -1, peqEventsBound = false;
+
 async function openPeq(ch) {
-  activePeqCh = ch;
-  document.getElementById("peqTitle").innerText = "Parametric EQ — " + stripNames[ch];
+  activePeqCh = ch; selectedPeqIdx = 0;
+  document.getElementById("peqTitle").innerText = "Ecualizador Paramétrico — " + stripNames[ch];
   document.getElementById("peqModal").classList.add("open");
-  const r = await fetch("/api/peq/" + ch);
-  const d = await r.json();
-  peqBands = (d.ok && d.bands.length) ? d.bands : [{type:"Peaking", freq:100, gain:0, q:1.41}];
-  renderPeq();
+  const r = await fetch("/api/peq/" + ch), d = await r.json();
+  peqBands = (d.ok && d.bands.length)
+    ? d.bands.map(b => ({type: b.type || "Peaking", freq: Number(b.freq) || 100, gain: Number(b.gain) || 0, q: Number(b.q) || 1.41, enabled: b.enabled !== false}))
+    : [{type:"Peaking", freq:120, gain:0, q:1.41, enabled:true}];
+  bindPeqCanvasEvents(); renderPeq();
 }
 function closePeq() { document.getElementById("peqModal").classList.remove("open"); }
-function addPeqBand() { peqBands.push({type:"Peaking", freq:1000, gain:0.0, q:1.41}); renderPeq(); }
-function delPeqBand(idx) { peqBands.splice(idx, 1); renderPeq(); }
-function updPeq(idx, field, val) {
-  peqBands[idx][field] = (field === "type") ? val : parseFloat(val) || 0;
-  drawPeqCurve();
+function addPeqBand() {
+  const fs =;
+  peqBands.push({type:"Peaking", freq:fs[peqBands.length % fs.length], gain:0.0, q:1.41, enabled:true});
+  selectedPeqIdx = peqBands.length - 1; renderPeq();
 }
-function renderPeq() {
+function delPeqBand(i) { peqBands.splice(i, 1); selectedPeqIdx = Math.max(0, Math.min(selectedPeqIdx, peqBands.length - 1)); renderPeq(); }
+function selectPeqBand(i) { selectedPeqIdx = i; renderPeq(); }
+function updPeq(i, f, v) {
+  if (!peqBands[i]) return;
+  peqBands[i][f] = f === "type" ? v : (f === "enabled" ? Boolean(v) : (parseFloat(v) || 0));
+  renderPeq(true);
+}
+function peqFreqToX(f, W) { return (Math.log10(Math.max(20, Math.min(20000, f)) / 20) / 3) * W; }
+function peqXToFreq(x, W) { return Math.round(20 * Math.pow(10, Math.max(0, Math.min(1, x / W)) * 3)); }
+function peqDbToY(db, H) { return ((12 - Math.max(-24, Math.min(12, db))) / 36) * H; }
+function peqYToDb(y, H) { return Math.round((12 - Math.max(0, Math.min(1, y / H)) * 36) * 10) / 10; }
+function peqFreqToSlider(f) { return Math.round((Math.log10(Math.max(20, Math.min(20000, f)) / 20) / 3) * 1000); }
+function peqSliderToFreq(v) { return Math.round(20 * Math.pow(10, (Number(v) / 1000) * 3)); }
+function bandGainAt(b, f) {
+  if (!b || b.enabled === false || !b.freq) return 0;
+  const r = f / b.freq, q = Math.max(0.1, Number(b.q) || 1.41), g = Number(b.gain) || 0;
+  if (b.type === "Peaking") { const bw = Math.log2(r) * q; return g / (1 + bw * bw * 4); }
+  if (b.type === "Lowshelf") return g / (1 + Math.pow(r, 2 * q));
+  if (b.type === "Highshelf") return g / (1 + Math.pow(1 / r, 2 * q));
+  if (b.type === "Lowpass" && r > 1) return -12 * Math.log2(r);
+  if (b.type === "Highpass" && r < 1) return -12 * Math.log2(1 / r);
+  return 0;
+}
+function bindPeqCanvasEvents() {
+  if (peqEventsBound) return;
+  const cv = document.getElementById("peqCanvas"); if (!cv) return; peqEventsBound = true;
+  const pos = e => {
+    const rc = cv.getBoundingClientRect(), cx = e.touches ? e.touches[0].clientX : e.clientX, cy = e.touches ? e.touches[0].clientY : e.clientY;
+    return {x: ((cx - rc.left) / rc.width) * cv.width, y: ((cy - rc.top) / rc.height) * cv.height};
+  };
+  const down = e => {
+    const p = pos(e); let best = -1, bd = 24;
+    peqBands.forEach((b, i) => {
+      const d = Math.hypot(p.x - peqFreqToX(b.freq, cv.width), p.y - peqDbToY((b.type==="Lowpass"||b.type==="Highpass")?0:b.gain, cv.height - 18));
+      if (d < bd) { bd = d; best = i; }
+    });
+    if (best !== -1) { selectedPeqIdx = best; draggingPeqIdx = best; renderPeq(); e.preventDefault(); }
+  };
+  const move = e => {
+    if (draggingPeqIdx < 0 || !peqBands[draggingPeqIdx]) return;
+    const p = pos(e), b = peqBands[draggingPeqIdx];
+    b.freq = peqXToFreq(p.x, cv.width);
+    if (b.type !== "Lowpass" && b.type !== "Highpass") b.gain = peqYToDb(p.y, cv.height - 18);
+    renderPeq(true); e.preventDefault();
+  };
+  cv.addEventListener("mousedown", down); window.addEventListener("mousemove", move); window.addEventListener("mouseup", () => draggingPeqIdx = -1);
+  cv.addEventListener("touchstart", down, {passive:false}); window.addEventListener("touchmove", move, {passive:false}); window.addEventListener("touchend", () => draggingPeqIdx = -1);
+  cv.addEventListener("wheel", e => {
+    if (!peqBands[selectedPeqIdx]) return; e.preventDefault();
+    peqBands[selectedPeqIdx].q = Math.max(0.2, Math.min(18, Math.round((peqBands[selectedPeqIdx].q + (e.deltaY < 0 ? 0.15 : -0.15)) * 100) / 100));
+    renderPeq(true);
+  }, {passive:false});
+}
+function renderPeq(keepFocus = false) {
   const list = document.getElementById("peqList");
-  list.innerHTML = peqBands.map((b, i) => `
-    <div class="peq-row">
-      <div style="width:16px;height:26px;border-radius:4px;background:${bandColors[i % bandColors.length]}"></div>
-      <select onchange="updPeq(${i},'type',this.value)">
-        <option value="Peaking" ${b.type==='Peaking'?'selected':''}>PK (Peaking)</option>
-        <option value="Lowshelf" ${b.type==='Lowshelf'?'selected':''}>LS (Low Shelf)</option>
-        <option value="Highshelf" ${b.type==='Highshelf'?'selected':''}>HS (High Shelf)</option>
-        <option value="Lowpass" ${b.type==='Lowpass'?'selected':''}>LP (Low Pass)</option>
-        <option value="Highpass" ${b.type==='Highpass'?'selected':''}>HP (High Pass)</option>
-      </select>
-      <div><small style="color:var(--muted)">Freq (Hz)</small><input type="number" value="${b.freq}" step="10" oninput="updPeq(${i},'freq',this.value)"></div>
-      <div><small style="color:var(--muted)">Gain (dB)</small><input type="number" value="${b.gain}" step="0.5" oninput="updPeq(${i},'gain',this.value)"></div>
-      <div><small style="color:var(--muted)">Q</small><input type="number" value="${b.q}" step="0.1" oninput="updPeq(${i},'q',this.value)"></div>
-      <button class="s-btn mut" onclick="delPeqBand(${i})">X</button>
-    </div>
-  `).join("");
+  if (!peqBands.length) { list.innerHTML = `<div class="roon-peq-panel" style="text-align:center;color:var(--muted);">Sin filtros. Pulsa <strong>+ Banda</strong>.</div>`; drawPeqCurve(); return; }
+  if (selectedPeqIdx >= peqBands.length) selectedPeqIdx = peqBands.length - 1;
+  const b = peqBands[selectedPeqIdx], isPass = (b.type === "Lowpass" || b.type === "Highpass");
+  const pills = peqBands.map((x, i) => `<button type="button" class="roon-pill ${i===selectedPeqIdx?'selected':''} ${x.enabled===false?'muted-band':''}" onclick="selectPeqBand(${i})"><span class="roon-dot" style="background:${bandColors[i%bandColors.length]}"></span>Grupo ${i+1}</button>`).join("");
+  if (!keepFocus || !document.getElementById("roon-freq-rng")) {
+    list.innerHTML = `<div class="roon-peq-panel"><div class="roon-peq-bar"><div class="roon-band-pills">${pills}</div><div style="display:flex;align-items:center;gap:10px;"><select style="background:#1a2232;color:#fff;border:1px solid #354159;padding:5px 8px;border-radius:6px;font-size:0.8rem;" onchange="updPeq(${selectedPeqIdx},'type',this.value)"><option value="Peaking" ${b.type==='Peaking'?'selected':''}>Peak</option><option value="Lowshelf" ${b.type==='Lowshelf'?'selected':''}>Low Shelf</option><option value="Highshelf" ${b.type==='Highshelf'?'selected':''}>High Shelf</option><option value="Lowpass" ${b.type==='Lowpass'?'selected':''}>Low Pass</option><option value="Highpass" ${b.type==='Highpass'?'selected':''}>High Pass</option></select><label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;cursor:pointer;"><input type="checkbox" ${b.enabled!==false?'checked':''} onchange="updPeq(${selectedPeqIdx},'enabled',this.checked)" style="accent-color:#7c6ef6;width:16px;height:16px;">Activo</label><button type="button" class="s-btn mut" style="width:auto;padding:5px 10px;" onclick="delPeqBand(${selectedPeqIdx})">✕ Eliminar</button></div></div><div class="roon-sliders"><div class="roon-ctrl-row"><label>Frecuencia</label><input id="roon-freq-rng" type="range" min="0" max="1000" value="${peqFreqToSlider(b.freq)}" oninput="updPeq(${selectedPeqIdx},'freq',peqSliderToFreq(this.value))"><div class="roon-num-box"><input id="roon-freq-num" type="number" min="20" max="20000" value="${Math.round(b.freq)}" oninput="updPeq(${selectedPeqIdx},'freq',this.value)"><span>Hz</span></div></div><div class="roon-ctrl-row" style="opacity:${isPass?0.35:1};pointer-events:${isPass?'none':'auto'};"><label>Ganancia (dB)</label><input id="roon-gain-rng" type="range" min="-24" max="12" step="0.1" value="${b.gain}" oninput="updPeq(${selectedPeqIdx},'gain',this.value)"><div class="roon-num-box"><input id="roon-gain-num" type="number" min="-24" max="12" step="0.1" value="${Number(b.gain).toFixed(1)}" oninput="updPeq(${selectedPeqIdx},'gain',this.value)"><span>dB</span></div></div><div class="roon-ctrl-row"><label>Q</label><input id="roon-q-rng" type="range" min="0.2" max="16" step="0.05" value="${b.q}" oninput="updPeq(${selectedPeqIdx},'q',this.value)"><div class="roon-num-box"><input id="roon-q-num" type="number" min="0.2" max="18" step="0.05" value="${Number(b.q).toFixed(2)}" oninput="updPeq(${selectedPeqIdx},'q',this.value)"><span>Q</span></div></div></div></div>`;
+  } else {
+    const fr=document.getElementById("roon-freq-rng"),fn=document.getElementById("roon-freq-num"),gr=document.getElementById("roon-gain-rng"),gn=document.getElementById("roon-gain-num"),qr=document.getElementById("roon-q-rng"),qn=document.getElementById("roon-q-num");
+    if(fr&&document.activeElement!==fr)fr.value=peqFreqToSlider(b.freq);if(fn&&document.activeElement!==fn)fn.value=Math.round(b.freq);
+    if(gr&&document.activeElement!==gr)gr.value=b.gain;if(gn&&document.activeElement!==gn)gn.value=Number(b.gain).toFixed(1);
+    if(qr&&document.activeElement!==qr)qr.value=b.q;if(qn&&document.activeElement!==qn)qn.value=Number(b.q).toFixed(2);
+  }
   drawPeqCurve();
 }
 async function savePeq() {
-  await fetch("/api/peq/" + activePeqCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands:peqBands})});
+  const activeOnly = peqBands.filter(b => b.enabled !== false).map(({type, freq, gain, q}) => ({type, freq, gain, q}));
+  await fetch("/api/peq/" + activePeqCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands:activeOnly})});
   closePeq();
 }
-
 async function openXover(ch) {
   activeXoverCh = ch;
   xoverFilters = {};
@@ -319,40 +370,37 @@ async function saveFir() {
 }
 
 function drawPeqCurve() {
-  const cv = document.getElementById("peqCanvas"), ctx = cv.getContext("2d");
-  const W = cv.width, H = cv.height;
-  ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1; ctx.fillStyle = "#64748b"; ctx.font = "11px monospace";
-  [30, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 16000].forEach(f => {
-    const x = (Math.log10(f / 20) / 3) * W;
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-    ctx.fillText(f >= 1000 ? (f/1000)+"k" : f, x + 3, H - 6);
+  const cv = document.getElementById("peqCanvas"); if (!cv) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, pH = H - 18, zY = peqDbToY(0, pH);
+  ctx.clearRect(0, 0, W, H); ctx.lineWidth = 1; ctx.font = "11px sans-serif";
+  [32,64,125,250,500,1000,2000,4000,8000,16000].forEach(f => {
+    const x = peqFreqToX(f, W); ctx.strokeStyle = "#252830"; ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,pH); ctx.stroke();
+    ctx.fillStyle = "#7c8496"; ctx.fillText(f>=1000?(f/1000)+"k":f, x-8, H-5);
   });
-  [-12, -6, 0, 6, 12].forEach(db => {
-    const y = H/2 - (db / 15) * (H/2);
-    ctx.strokeStyle = db === 0 ? "#475569" : "#1e293b";
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-    ctx.fillText(db + "dB", 6, y - 3);
+  [-24,-18,-12,-6,-3,0,3,6,9,12].forEach(db => {
+    const y = peqDbToY(db, pH); ctx.strokeStyle = db===0?"#4b5262":"#22252d"; ctx.beginPath(); ctx.moveTo(34,y); ctx.lineTo(W,y); ctx.stroke();
+    ctx.fillStyle = db===0?"#cbd5e1":"#6b7280"; ctx.fillText((db>0?"+":"")+db+"dB", 3, y+3);
   });
-  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.beginPath();
-  for (let px = 0; px <= W; px += 2) {
-    const f = 20 * Math.pow(10, (px / W) * 3);
-    let totalDb = 0;
-    peqBands.forEach(b => {
-      if (!b.freq) return;
-      const ratio = f / b.freq;
-      if (b.type === "Peaking") { const bw = Math.log2(ratio) * b.q; totalDb += b.gain / (1 + bw * bw * 4); }
-      else if (b.type === "Lowshelf") { totalDb += b.gain / (1 + Math.pow(ratio, 2 * b.q)); }
-      else if (b.type === "Highshelf") { totalDb += b.gain / (1 + Math.pow(1 / ratio, 2 * b.q)); }
-      else if (b.type === "Lowpass" && ratio > 1) { totalDb -= 12 * Math.log2(ratio); }
-      else if (b.type === "Highpass" && ratio < 1) { totalDb -= 12 * Math.log2(1 / ratio); }
-    });
-    const y = Math.max(4, Math.min(H - 4, H/2 - (totalDb / 15) * (H/2)));
-    if (px === 0) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+  if (peqBands[selectedPeqIdx] && peqBands[selectedPeqIdx].enabled !== false) {
+    const sb = peqBands[selectedPeqIdx], sc = bandColors[selectedPeqIdx % bandColors.length];
+    ctx.beginPath(); ctx.moveTo(34, zY);
+    for (let px = 34; px <= W; px += 3) ctx.lineTo(px, Math.max(2, Math.min(pH-2, peqDbToY(bandGainAt(sb, peqXToFreq(px, W)), pH))));
+    ctx.lineTo(W, zY); ctx.closePath(); ctx.fillStyle = sc + "28"; ctx.fill();
+  }
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.6; ctx.beginPath();
+  for (let px = 34; px <= W; px += 2) {
+    const f = peqXToFreq(px, W); let tot = 0; peqBands.forEach(b => tot += bandGainAt(b, f));
+    const y = Math.max(3, Math.min(pH-3, peqDbToY(tot, pH)));
+    if (px === 34) ctx.moveTo(px, y); else ctx.lineTo(px, y);
   }
   ctx.stroke();
+  peqBands.forEach((b, i) => {
+    const c = bandColors[i % bandColors.length], nx = Math.max(40, Math.min(W-10, peqFreqToX(b.freq, W))), ny = Math.max(10, Math.min(pH-10, peqDbToY((b.type==="Lowpass"||b.type==="Highpass")?0:b.gain, pH))), sel = i === selectedPeqIdx;
+    if (sel) { ctx.beginPath(); ctx.arc(nx, ny, 12, 0, Math.PI*2); ctx.fillStyle = c + "44"; ctx.fill(); }
+    ctx.beginPath(); ctx.arc(nx, ny, sel?7:5.5, 0, Math.PI*2); ctx.fillStyle = b.enabled===false?"#475569":c; ctx.fill();
+    ctx.lineWidth = sel?2.2:1.4; ctx.strokeStyle = sel?"#ffffff":"#111827"; ctx.stroke();
+  });
 }
-
 const gCanvas = document.getElementById("gonio"), gCtx = gCanvas.getContext("2d");
 const rtaCanvas = document.getElementById("rtaCanvas"), rtaCtx = rtaCanvas ? rtaCanvas.getContext("2d") : null;
 let rtaBars = new Array(24).fill(4);
