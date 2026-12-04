@@ -54,6 +54,27 @@
     <div class="strips-board" id="strips-board"></div>
   </section>
 
+  <section id="tab-rtaeq" class="tab-content">
+    <div class="rtaeq-wrap">
+      <div class="rtaeq-box">
+        <canvas id="studioRtaCanvas" width="1100" height="165"></canvas>
+      </div>
+      <div class="rtaeq-box">
+        <canvas id="studioEqCanvas" width="1100" height="230"></canvas>
+      </div>
+      <div class="rtaeq-bottom">
+        <div class="rtaeq-toolbar">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;" id="studio-ch-tabs"></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="tab-btn" onclick="studioAddBand()">+ Añadir Filtro</button>
+            <button class="tab-btn active" onclick="studioSavePeq()">Aplicar en CamillaDSP</button>
+          </div>
+        </div>
+        <div id="studio-bands-grid" class="studio-bands-grid"></div>
+      </div>
+    </div>
+  </section>
+
   <section id="tab-ajuste" class="tab-content">
     <div class="ajuste-grid">
       <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><h2>Alineacion Temporal y Fase (34.3 cm/ms)</h2><button class="s-btn" style="width:auto;padding:6px 12px;" onclick="resetAllDelays()">RESET DELAYS (0.00 ms)</button></div><div id="align-list" class="align-list"></div></div>

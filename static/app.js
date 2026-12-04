@@ -839,6 +839,38 @@ async function savePermanentYaml(){
   m.innerText=d.ok?"Guardado permanente en crossover_3vias.yml (.bak creado).":`Error: ${d.error}`;
 }
 
+
+const isoFreqs31 = [25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
+let studioRtaLevels = new Array(30).fill(4), studioRtaPeaks = new Array(30).fill(4);
+let studioActiveCh = 0, studioAllBands = {0:[],1:[],2:[],3:[],4:[],5:[]}, studioSelBand = 0, studioDragIdx = -1, studioBound = false;
+
+function studioFreqToX(f, W) { return 42 + (Math.log10(Math.max(25, Math.min(20000, f)) / 25) / Math.log10(800)) * (W - 56); }
+function studioXToFreq(x, W) { return Math.round(25 * Math.pow(800, Math.max(0, Math.min(1, (x - 42) / (W - 56))))); }
+function studioDbToY(db, H) { return ((14 - Math.max(-14, Math.min(14, db))) / 28) * (H - 20); }
+function studioYToDb(y, H) { return Math.round((14 - Math.max(0, Math.min(1, y / (H - 20))) * 28) * 10) / 10; }
+
+async function initRtaEqTab() {
+  const tabs = document.getElementById("studio-ch-tabs");
+  if (tabs && tabs.innerHTML === "") tabs.innerHTML = stripNames.map((n, i) => `<button class="tab-btn ${i===0?'active':''}" id="st-tab-${i}" onclick="selectStudioCh(${i})">${n}</button>`).join("");
+  for (let c = 0; c < 6; c++) {
+    try { const r = await fetch("/api/peq/" + c), d = await r.json(); studioAllBands[c] = (d.ok && d.bands.length) ? d.bands : []; } catch (e) {}
+  }
+  bindStudioEqEvents(); renderStudioBands();
+}
+function selectStudioCh(ch) {
+  studioActiveCh = ch; studioSelBand = 0;
+  for (let c = 0; c < 6; c++) { const b = document.getElementById("st-tab-" + c); if (b) b.classList.toggle("active", c === ch); }
+  renderStudioBands();
+}
+function studioAddBand() {
+  const fs =, arr = studioAllBands[studioActiveCh];
+  arr.push({type:"Peaking", freq:fs[arr.length % fs.length], gain:0.0, q:1.41});
+  studioSelBand = arr.length - 1; renderStudioBands();
+}
+function studioDelBand(i) { studioAllBands[studioActiveCh].splice(i, 1); studioSelBand = Math.max(0, Math.min(studioSelBand, studioAllBands[studioActiveCh].length - 1)); renderStudioBands(); }
+function studioUpdBand(i, f, v) { const b = studioAllBands[studioActiveCh][i]; if (!b) return; b[f] = f === "type" ? v : (parseFloat(v) || 0); studioSelBand = i; drawStudioEq(); }
+async function studioSavePeq() { await fetch("/api/peq/" + studioActiveCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands: studioAllBands[studioActiveCh]})}); }
+
 window.onload = () => { updateAll(); loadFirProfile(); loadPresets(); };
 
 
