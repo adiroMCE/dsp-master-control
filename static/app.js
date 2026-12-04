@@ -868,8 +868,22 @@ function studioAddBand() {
   studioSelBand = arr.length - 1; renderStudioBands();
 }
 function studioDelBand(i) { studioAllBands[studioActiveCh].splice(i, 1); studioSelBand = Math.max(0, Math.min(studioSelBand, studioAllBands[studioActiveCh].length - 1)); renderStudioBands(); }
-function studioUpdBand(i, f, v) { const b = studioAllBands[studioActiveCh][i]; if (!b) return; b[f] = f === "type" ? v : (parseFloat(v) || 0); studioSelBand = i; drawStudioEq(); }
-async function studioSavePeq() { await fetch("/api/peq/" + studioActiveCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands: studioAllBands[studioActiveCh]})}); }
+function studioUpdBand(i, f, v) { const b = studioAllBands[studioActiveCh][i]; if (!b) return; b[f] = f === "type" ? v : (parseFloat(v) || 0); studioSelBand = i; drawStudioEq(); scheduleStudioAutoSave(); }
+let studioSaveTimer = null;
+function scheduleStudioAutoSave() {
+  const chk = document.getElementById("studio-auto-apply");
+  if (!chk || !chk.checked) return;
+  clearTimeout(studioSaveTimer);
+  studioSaveTimer = setTimeout(() => studioSavePeq(), 180);
+}
+async function studioSavePeq() {
+  const m = document.getElementById("studio-msg");
+  if (m) m.innerText = "Aplicando...";
+  const r = await fetch("/api/peq/" + studioActiveCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands: studioAllBands[studioActiveCh]})});
+  const d = await r.json();
+  if (m) m.innerText = d.ok ? "✓ Aplicado en DSP" : ("Error: " + (d.error || ""));
+  setTimeout(() => { if (m && m.innerText.startsWith("✓")) m.innerText = ""; }, 2000);
+}
 
 window.onload = () => { updateAll(); loadFirProfile(); loadPresets(); };
 
@@ -903,7 +917,7 @@ function bindStudioEqEvents() {
   const getP = e => { const r = cv.getBoundingClientRect(), cx = e.touches?e.touches[0].clientX:e.clientX, cy = e.touches?e.touches[0].clientY:e.clientY; return {x:((cx-r.left)/r.width)*cv.width, y:((cy-r.top)/r.height)*cv.height}; };
   cv.addEventListener("mousedown", e => { const p = getP(e), arr = studioAllBands[studioActiveCh]||[]; let best=-1, bd=26; arr.forEach((b,i)=>{const d=Math.hypot(p.x-studioFreqToX(b.freq,cv.width),p.y-studioDbToY(b.gain,cv.height));if(d<bd){bd=d;best=i;}}); if(best!==-1){studioSelBand=best;studioDragIdx=best;renderStudioBands();e.preventDefault();} });
   window.addEventListener("mousemove", e => { if(studioDragIdx<0)return; const b=studioAllBands[studioActiveCh][studioDragIdx]; if(!b)return; const p=getP(e); b.freq=studioXToFreq(p.x,cv.width); if(b.type!=="Lowpass"&&b.type!=="Highpass")b.gain=studioYToDb(p.y,cv.height); renderStudioBands(); e.preventDefault(); });
-  window.addEventListener("mouseup", () => studioDragIdx = -1);
+  window.addEventListener("mouseup", () => { if (studioDragIdx >= 0) { studioDragIdx = -1; scheduleStudioAutoSave(); } });
   cv.addEventListener("wheel", e => { const b=(studioAllBands[studioActiveCh]||[])[studioSelBand]; if(!b)return; e.preventDefault(); b.q=Math.max(0.2,Math.min(18,Math.round((b.q+(e.deltaY<0?0.15:-0.15))*100)/100)); renderStudioBands(); }, {passive:false});
 }
 
@@ -917,7 +931,9 @@ function drawStudioRta(pbRms) {
   isoFreqs31.forEach((f, idx) => {
     const x = studioFreqToX(f, W); ctx.fillStyle = "#7c8ba3"; ctx.fillText(f>=1000?(f/1000)+"K":String(f), x, 12);
     const base = idx<9?lE:(idx<21?mE:hE), mod = 0.62 + 0.38*Math.sin(phaseAngle*(0.35+idx*0.11)+idx*0.7);
-    const tSeg = Math.max(1, Math.min(16, Math.round(base * mod * 16)));
+    let eqBoost = 0; (studioAllBands[studioActiveCh] || []).forEach(b => eqBoost += bandGainAt(b, f));
+    const eqFactor = Math.max(0.25, Math.min(2.2, Math.pow(10, eqBoost / 28)));
+    const tSeg = Math.max(1, Math.min(16, Math.round(base * mod * eqFactor * 16)));
     studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx]*0.85 + tSeg*0.15;
     studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(1, studioRtaPeaks[idx]-0.12);
     const bw = Math.max(8, colW - 4), sH = (H - 26) / 16;
