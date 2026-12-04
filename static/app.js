@@ -2,8 +2,8 @@ let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[], a
 const stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
 const bandColors = ["#00e676", "#00b0ff", "#ffab00", "#ff5252", "#e040fb", "#18ffff", "#ffd740", "#69f0ae"];
 const vuNeedleStates = {
-  L: {needleDb:-20,lastTime:0},
-  R: {needleDb:-20,lastTime:0}
+  L: {needleDb:-20},
+  R: {needleDb:-20}
 };
 
 function openTab(n,b){
@@ -372,14 +372,15 @@ function drawAnalogVU(canvasId, label, dbVal, stateObj) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
-  const now = performance.now();
-  const elapsed = stateObj.lastTime ? Math.min((now - stateObj.lastTime) / 1000, 0.1) : 1 / 60;
   const level = Number(dbVal);
-  const targetDb = Number.isFinite(level) ? Math.max(-20, Math.min(3, level)) : -20;
+  const dbfs = Number.isFinite(level) ? Math.max(-55, Math.min(-3, level)) : -55;
+  const calibratedDb = dbfs + 18;
+  const targetDb = calibratedDb <= 0
+    ? -20 + ((calibratedDb + 37) / 37) * 20
+    : (calibratedDb / 15) * 3;
   const currentDb = Number.isFinite(stateObj.needleDb) ? stateObj.needleDb : -20;
-  const timeConstant = targetDb > currentDb ? 0.035 : 0.32;
-  stateObj.needleDb = currentDb + (targetDb - currentDb) * (1 - Math.exp(-elapsed / timeConstant));
-  stateObj.lastTime = now;
+  const response = targetDb > currentDb ? 0.35 : 0.12;
+  stateObj.needleDb = currentDb + (targetDb - currentDb) * response;
 
   ctx.clearRect(0, 0, W, H);
   const background = ctx.createLinearGradient(0, 0, 0, H);
@@ -463,8 +464,10 @@ function drawAnalogVU(canvasId, label, dbVal, stateObj) {
   ctx.fill();
 }
 
-function updateAnalogVULevels(left, right) {
-  vuInputLevels = [left, right];
+function updateAnalogVULevels(capRms) {
+  if (!Array.isArray(capRms) || capRms.length === 0) return;
+  const left = capRms[0];
+  vuInputLevels = [left, capRms.length > 1 ? capRms[1] : left];
   if (document.body.classList.contains("retro")) startAnalogVuAnimation();
 }
 function startAnalogVuAnimation() {
@@ -490,7 +493,7 @@ async function updateAll() {
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
       drawGonio(d.cap_rms[0]);
-      updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
+      updateAnalogVULevels(d.cap_rms);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
         document.getElementById("track-artist").innerText = d.media.artist;
