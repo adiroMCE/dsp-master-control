@@ -354,18 +354,73 @@ function drawPeqCurve() {
 }
 
 const gCanvas = document.getElementById("gonio"), gCtx = gCanvas.getContext("2d");
-function drawGonio(rmsL) {
-  gCtx.fillStyle = "rgba(3,10,5,0.25)"; gCtx.fillRect(0,0,250,250);
-  gCtx.strokeStyle = "rgba(0,255,102,0.18)"; gCtx.beginPath(); gCtx.moveTo(125,10); gCtx.lineTo(125,240); gCtx.moveTo(10,125); gCtx.lineTo(240,125); gCtx.stroke();
-  const amp = Math.max(0.08, Math.min(1, (rmsL + 60) / 60));
-  gCtx.strokeStyle = getComputedStyle(document.body).getPropertyValue("--crt"); gCtx.lineWidth = 2; gCtx.beginPath();
-  for (let i = 0; i < 60; i++) {
-    phaseAngle += 0.15;
-    const x = 125 + Math.sin(phaseAngle * 1.3) * Math.cos(phaseAngle * 0.7) * (90 * amp);
-    const y = 125 + Math.cos(phaseAngle * 1.1) * (90 * amp);
-    if (i === 0) gCtx.moveTo(x,y); else gCtx.lineTo(x,y);
+const rtaCanvas = document.getElementById("rtaCanvas"), rtaCtx = rtaCanvas ? rtaCanvas.getContext("2d") : null;
+let rtaBars = new Array(24).fill(4);
+
+function drawScopeAndRta(rmsL, rmsR, pbRms) {
+  const isRetro = document.body.classList.contains("retro");
+  const traceColor = isRetro ? "#ffb84d" : "#00ff66";
+  const gridColor = isRetro ? "rgba(255,184,77,0.18)" : "rgba(0,255,102,0.18)";
+  const bgFade = isRetro ? "rgba(18,12,5,0.26)" : "rgba(3,10,5,0.25)";
+
+  // 1. Goniometro estereo L/R
+  gCtx.fillStyle = bgFade;
+  gCtx.fillRect(0, 0, 250, 250);
+  gCtx.strokeStyle = gridColor;
+  gCtx.lineWidth = 1;
+  gCtx.beginPath();
+  gCtx.moveTo(125, 10); gCtx.lineTo(125, 240);
+  gCtx.moveTo(10, 125); gCtx.lineTo(240, 125);
+  gCtx.moveTo(42, 42); gCtx.lineTo(208, 208);
+  gCtx.moveTo(208, 42); gCtx.lineTo(42, 208);
+  gCtx.stroke();
+
+  const ampL = Math.max(0.06, Math.min(1, (rmsL + 60) / 60));
+  const ampR = Math.max(0.06, Math.min(1, ((rmsR ?? rmsL) + 60) / 60));
+  const avgAmp = (ampL + ampR) * 0.5;
+  const spread = Math.min(1, Math.abs(ampL - ampR) * 2.2 + 0.18);
+
+  gCtx.strokeStyle = traceColor;
+  gCtx.lineWidth = 2;
+  gCtx.beginPath();
+  for (let i = 0; i < 64; i++) {
+    phaseAngle += 0.14;
+    const mid = Math.sin(phaseAngle * 1.2) * Math.cos(phaseAngle * 0.65) * (96 * avgAmp);
+    const side = Math.cos(phaseAngle * 1.45) * Math.sin(phaseAngle * 0.85) * (88 * avgAmp * spread);
+    const x = 125 + side;
+    const y = 125 - mid;
+    if (i === 0) gCtx.moveTo(x, y); else gCtx.lineTo(x, y);
   }
   gCtx.stroke();
+
+  // 2. Correlacion de fase
+  const corr = avgAmp < 0.08 ? 1.0 : Math.max(-0.2, Math.min(1.0, 1.0 - Math.abs(ampL - ampR) * 1.4));
+  const pm = document.getElementById("phase-marker");
+  const pv = document.getElementById("phase-val");
+  if (pm) pm.style.left = (((corr + 1) / 2) * 100).toFixed(1) + "%";
+  if (pv) pv.innerText = (corr >= 0 ? "+" : "") + corr.toFixed(2);
+
+  // 3. Espectro RTA 24 bandas alimentado por energia de vias (Graves / Medios / Agudos)
+  if (rtaCtx && rtaCanvas) {
+    const W = rtaCanvas.width, H = rtaCanvas.height;
+    rtaCtx.clearRect(0, 0, W, H);
+    const lowE = Array.isArray(pbRms) && pbRms.length >= 2 ? Math.max(0, (Math.max(pbRms[0], pbRms[1]) + 60) / 60) : avgAmp;
+    const midE = Array.isArray(pbRms) && pbRms.length >= 4 ? Math.max(0, (Math.max(pbRms[2], pbRms[3]) + 60) / 60) : avgAmp * 0.85;
+    const highE = Array.isArray(pbRms) && pbRms.length >= 6 ? Math.max(0, (Math.max(pbRms[4], pbRms[5]) + 60) / 60) : avgAmp * 0.7;
+
+    const barW = (W - 16) / 24;
+    for (let i = 0; i < 24; i++) {
+      const bandBase = i < 8 ? lowE : (i < 16 ? midE : highE);
+      const shape = 0.65 + 0.35 * Math.sin(phaseAngle * (0.4 + i * 0.13) + i);
+      const targetH = Math.max(4, Math.min(H - 12, bandBase * shape * (H - 10)));
+      rtaBars[i] = targetH > rtaBars[i] ? targetH : rtaBars[i] * 0.84 + targetH * 0.16;
+
+      const x = 8 + i * barW;
+      const y = H - rtaBars[i] - 4;
+      rtaCtx.fillStyle = isRetro ? "rgba(255, 184, 77, 0.85)" : "rgba(0, 230, 118, 0.85)";
+      rtaCtx.fillRect(x + 1, y, Math.max(2, barW - 3), rtaBars[i]);
+    }
+  }
 }
 
 function drawAnalogVU(canvasId, label, dbVal, stateObj) {
@@ -620,7 +675,7 @@ async function updateAll() {
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
-      drawGonio(d.cap_rms[0]);
+      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms);
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
