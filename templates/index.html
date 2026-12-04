@@ -10,7 +10,7 @@
   <div class="tabs">
     <button class="tab-btn focusable active" onclick="openTab('escucha',this)">1. ESCUCHA</button>
     <button class="tab-btn focusable" onclick="openTab('sistema',this)">2. RUTEO / VIAS</button>
-    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">4. ANALIZADOR + EQ</button>
+    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">4. ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">5. CROSSOVER 3-VIAS</button>
   </div>
   <div style="display:flex;align-items:center;gap:16px;">
     <div class="telemetry" id="telemetry">DSP: --</div>
@@ -52,6 +52,22 @@
 
   <section id="tab-sistema" class="tab-content">
     <div class="strips-board" id="strips-board"></div>
+  </section>
+
+  <section id="tab-xover3" class="tab-content">
+    <div class="xover3-wrap">
+      <div class="rtaeq-box"><canvas id="xoverRtaCanvas" width="1100" height="145" style="width:100%;height:145px;display:block;"></canvas></div>
+      <div class="rtaeq-box" style="position:relative;">
+        <canvas id="xover3Canvas" width="1100" height="235" style="width:100%;height:235px;display:block;cursor:grab;"></canvas>
+        <div style="position:absolute;top:8px;right:14px;display:flex;gap:10px;align-items:center;background:rgba(11,16,27,0.85);padding:5px 10px;border-radius:6px;border:1px solid #28354d;">
+          <label style="font-size:0.74rem;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xover3-link-lr" checked style="accent-color:var(--accent);">Vincular L+R</label>
+          <button class="tab-btn active" style="padding:5px 10px;font-size:0.75rem;" onclick="applyXover3All()">Aplicar Crossover 3-Vias</button>
+          <span id="xover3-msg" style="font-size:0.73rem;color:var(--accent);"></span>
+        </div>
+      </div>
+      <div class="xover3-grid" id="xover3-cards"></div>
+    </div>
+    <div id="xoverCtxMenu"></div>
   </section>
 
   <section id="tab-rtaeq" class="tab-content">

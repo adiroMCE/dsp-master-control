@@ -723,7 +723,7 @@ async function updateAll() {
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
-      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms);
+      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
@@ -885,6 +885,67 @@ async function studioSavePeq() {
   setTimeout(() => { if (m && m.innerText.startsWith("✓")) m.innerText = ""; }, 2000);
 }
 
+
+let xover3State = [
+  {name:"1. GRAVES (LOW)", chs:[0,1], color:"#f87171", hp:{on:true, freq:30, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:250, order:4, type:"LinkwitzRiley"}},
+  {name:"2. MEDIOS (MID)", chs:[2,3], color:"#4ade80", hp:{on:true, freq:250, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:2800, order:4, type:"LinkwitzRiley"}},
+  {name:"3. AGUDOS (HIGH)", chs:[4,5], color:"#38bdf8", hp:{on:true, freq:2800, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:20000, order:4, type:"LinkwitzRiley"}}
+];
+let xover3Drag = null, xover3Bound = false;
+
+async function initXover3Tab() {
+  for (let w = 0; w < 3; w++) {
+    try {
+      const r = await fetch("/api/xover/" + xover3State[w].chs[0]), d = await r.json();
+      if (d.ok && d.filters) {
+        if (d.filters.highpass) { xover3State[w].hp.freq = Number(d.filters.highpass.freq)||xover3State[w].hp.freq; xover3State[w].hp.order = Number(d.filters.highpass.order)||4; xover3State[w].hp.type = xoverFamily(d.filters.highpass.type); xover3State[w].hp.on = xover3State[w].hp.freq > 20; }
+        if (d.filters.lowpass) { xover3State[w].lp.freq = Number(d.filters.lowpass.freq)||xover3State[w].lp.freq; xover3State[w].lp.order = Number(d.filters.lowpass.order)||4; xover3State[w].lp.type = xoverFamily(d.filters.lowpass.type); xover3State[w].lp.on = xover3State[w].lp.freq < 20000; }
+      }
+    } catch (e) {}
+  }
+  bindXover3Events();
+  renderXover3Cards();
+}
+
+function toggleXover3Side(w, side) {
+  xover3State[w][side].on = !xover3State[w][side].on;
+  if (!xover3State[w][side].on) xover3State[w][side].freq = side === "hp" ? 20 : 20000;
+  else if (side === "hp" && xover3State[w].hp.freq <= 20) xover3State[w].hp.freq = w===0?30:(w===1?250:2800);
+  else if (side === "lp" && xover3State[w].lp.freq >= 20000) xover3State[w].lp.freq = w===0?250:(w===1?2800:19500);
+  renderXover3Cards();
+}
+
+function cycleXover3Order(w, side) {
+  const orders = [2, 4, 6, 8];
+  const cur = xover3State[w][side].order;
+  xover3State[w][side].order = orders[(orders.indexOf(cur) + 1) % orders.length];
+  renderXover3Cards();
+}
+
+function setXover3Freq(w, side, val) {
+  const f = Math.max(20, Math.min(20000, Math.round(Number(val) || 100)));
+  xover3State[w][side].freq = f;
+  xover3State[w][side].on = side === "hp" ? f > 20 : f < 20000;
+  renderXover3Cards();
+}
+
+async function applyXover3All() {
+  const msg = document.getElementById("xover3-msg");
+  if (msg) msg.innerText = "Aplicando...";
+  for (let w = 0; w < 3; w++) {
+    const st = xover3State[w];
+    const filters = {
+      highpass: {type: st.hp.type, freq: st.hp.on ? st.hp.freq : 20, order: st.hp.order},
+      lowpass: {type: st.lp.type, freq: st.lp.on ? st.lp.freq : 20000, order: st.lp.order}
+    };
+    for (const ch of st.chs) {
+      await fetch("/api/xover/" + ch, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({filters})});
+    }
+  }
+  if (msg) msg.innerText = "✓ Crossover 3-Vias aplicado";
+  setTimeout(() => { if (msg) msg.innerText = ""; }, 2200);
+}
+
 window.onload = () => { updateAll(); loadFirProfile(); loadPresets(); };
 
 
@@ -976,4 +1037,127 @@ function drawStudioEq() {
     if (sel) { ctx.beginPath(); ctx.arc(nx,ny,11,0,Math.PI*2); ctx.fillStyle=c+"44"; ctx.fill(); }
     ctx.beginPath(); ctx.arc(nx,ny,sel?6.5:5,0,Math.PI*2); ctx.fillStyle=c; ctx.fill(); ctx.lineWidth=sel?2:1.2; ctx.strokeStyle=sel?"#fff":"#0f172a"; ctx.stroke();
   });
+}
+
+function drawXoverRta(pb){ const a=document.getElementById('studioRtaCanvas'), b=document.getElementById('xoverRtaCanvas'); if(a&&b&&b.offsetParent){ b.getContext('2d').drawImage(a,0,0,b.width,b.height); } }
+
+function renderXover3Cards() {
+  const wrap = document.getElementById("xover3-cards"); if (!wrap) return;
+  wrap.innerHTML = xover3State.map((w, i) => `
+    <div class="xover3-card" style="border-top:3px solid ${w.color};">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:${w.color};font-size:0.84rem;">${w.name}</strong>
+        <span style="font-size:0.7rem;color:var(--muted);">${w.hp.type==="LinkwitzRiley"?"LR":"BW"} / ${w.lp.type==="LinkwitzRiley"?"LR":"BW"}</span>
+      </div>
+      <div class="xover3-matrix">
+        <span class="lbl-l">HP Xover</span>
+        <button class="xcell blue ${w.hp.on?'':'off'}" onclick="toggleXover3Side(${i},'hp')">${w.hp.on?'ON':'OFF'}</button>
+        <button class="xcell blue ${w.lp.on?'':'off'}" onclick="toggleXover3Side(${i},'lp')">${w.lp.on?'ON':'OFF'}</button>
+        <span class="lbl-r">LP Xover</span>
+
+        <span class="lbl-l">Frequency</span>
+        <div class="xcell amber"><input type="number" min="20" max="20000" value="${w.hp.freq}" onchange="setXover3Freq(${i},'hp',this.value)"></div>
+        <div class="xcell amber"><input type="number" min="20" max="20000" value="${w.lp.freq}" onchange="setXover3Freq(${i},'lp',this.value)"></div>
+        <span class="lbl-r">Frequency</span>
+
+        <span class="lbl-l">Filter Type</span>
+        <button class="xcell blue" onclick="cycleXover3Order(${i},'hp')">${w.hp.order*6}dB</button>
+        <button class="xcell blue" onclick="cycleXover3Order(${i},'lp')">${w.lp.order*6}dB</button>
+        <span class="lbl-r">Filter Type</span>
+      </div>
+    </div>
+  `).join("");
+  drawXover3Curve();
+}
+
+function xoverWayDb(w, f) {
+  let db = 0;
+  if (w.hp.on && w.hp.freq > 20 && f < w.hp.freq) db -= (w.hp.order * 6) * Math.log2(w.hp.freq / f);
+  if (w.lp.on && w.lp.freq < 20000 && f > w.lp.freq) db -= (w.lp.order * 6) * Math.log2(f / w.lp.freq);
+  return db;
+}
+
+function xover3DbToY(db, H) { return ((6 - Math.max(-36, Math.min(6, db))) / 42) * (H - 20); }
+
+function drawXover3Curve() {
+  const cv = document.getElementById("xover3Canvas"); if (!cv) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, pH = H - 20;
+  ctx.clearRect(0, 0, W, H); ctx.font = "10px monospace"; ctx.textAlign = "center";
+
+  isoFreqs31.forEach(f => {
+    const x = studioFreqToX(f, W);
+    ctx.strokeStyle = [100, 1000, 10000].includes(f) ? "rgba(148,163,184,0.45)" : "rgba(51,65,85,0.4)";
+    ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, pH); ctx.stroke();
+    if ([50, 100, 250, 500, 1000, 2500, 5000, 10000].includes(f)) { ctx.fillStyle = "#94a3b8"; ctx.fillText(f >= 1000 ? (f/1000)+"k" : f, x, H - 5); }
+  });
+
+  ctx.textAlign = "left";
+  [0, -6, -12, -18, -24, -30, -36].forEach(db => {
+    const y = xover3DbToY(db, H);
+    ctx.strokeStyle = db === 0 ? "#4ade80" : "rgba(51,65,85,0.35)";
+    ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 10, y); ctx.stroke();
+    ctx.fillStyle = db === 0 ? "#86efac" : "#64748b"; ctx.fillText(db + "dB", 4, y + 3);
+  });
+
+  xover3State.forEach(w => {
+    ctx.strokeStyle = w.color; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let px = 42; px <= W - 14; px += 2) {
+      const f = studioXToFreq(px, W);
+      const y = Math.max(2, Math.min(pH - 2, xover3DbToY(xoverWayDb(w, f), H)));
+      if (px === 42) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+    }
+    ctx.stroke();
+
+    [["hp", w.hp], ["lp", w.lp]].forEach(([side, flt]) => {
+      if (!flt.on) return;
+      const nx = studioFreqToX(flt.freq, W);
+      const ny = xover3DbToY(-3, H);
+      ctx.beginPath(); ctx.arc(nx, ny, 7, 0, Math.PI * 2);
+      ctx.fillStyle = w.color; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+    });
+  });
+}
+
+function bindXover3Events() {
+  if (xover3Bound) return; const cv = document.getElementById("xover3Canvas"); if (!cv) return; xover3Bound = true;
+  const menu = document.getElementById("xoverCtxMenu");
+  const getP = e => { const r = cv.getBoundingClientRect(); return {x: ((e.clientX - r.left) / r.width) * cv.width, y: ((e.clientY - r.top) / r.height) * cv.height}; };
+  const hitNode = p => {
+    let best = null, bd = 22;
+    xover3State.forEach((w, wi) => {
+      [["hp", w.hp], ["lp", w.lp]].forEach(([side, flt]) => {
+        if (!flt.on) return;
+        const d = Math.hypot(p.x - studioFreqToX(flt.freq, cv.width), p.y - xover3DbToY(-3, cv.height));
+        if (d < bd) { bd = d; best = {w: wi, side}; }
+      });
+    });
+    return best;
+  };
+  cv.addEventListener("mousedown", e => { if (e.button === 0) { xover3Drag = hitNode(getP(e)); if (menu) menu.style.display = "none"; } });
+  window.addEventListener("mousemove", e => {
+    if (!xover3Drag) return;
+    const f = studioXToFreq(getP(e).x, cv.width);
+    const link = document.getElementById("xover3-link-lr");
+    xover3State[xover3Drag.w][xover3Drag.side].freq = f;
+    if (link && link.checked) {
+      if (xover3Drag.w === 0 && xover3Drag.side === "lp") xover3State[1].hp.freq = f;
+      if (xover3Drag.w === 1 && xover3Drag.side === "hp") xover3State[0].lp.freq = f;
+      if (xover3Drag.w === 1 && xover3Drag.side === "lp") xover3State[2].hp.freq = f;
+      if (xover3Drag.w === 2 && xover3Drag.side === "hp") xover3State[1].lp.freq = f;
+    }
+    renderXover3Cards();
+  });
+  window.addEventListener("mouseup", () => { if (xover3Drag) { xover3Drag = null; applyXover3All(); } });
+  cv.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    const hit = hitNode(getP(e));
+    if (!hit || !menu) return;
+    const flt = xover3State[hit.w][hit.side];
+    menu.innerHTML = `<div style="font-size:0.75rem;color:var(--accent);font-weight:bold;">${xover3State[hit.w].name} (${hit.side.toUpperCase()})</div>` +
+      [2,4,6,8].map(o => `<button onclick="xover3State[${hit.w}].${hit.side}.order=${o};renderXover3Cards();applyXover3All();document.getElementById('xoverCtxMenu').style.display='none';">Pendiente: ${o*6} dB/oct</button>`).join("") +
+      `<button onclick="xover3State[${hit.w}].${hit.side}.type=xover3State[${hit.w}].${hit.side}.type==='LinkwitzRiley'?'Butterworth':'LinkwitzRiley';renderXover3Cards();applyXover3All();document.getElementById('xoverCtxMenu').style.display='none';">Tipo: ${flt.type==='LinkwitzRiley'?'Cambiar a Butterworth':'Cambiar a Linkwitz-Riley'}</button>`;
+    menu.style.left = e.clientX + "px"; menu.style.top = e.clientY + "px"; menu.style.display = "flex";
+  });
+  window.addEventListener("click", e => { if (menu && !menu.contains(e.target)) menu.style.display = "none"; });
 }
