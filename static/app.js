@@ -863,7 +863,7 @@ function selectStudioCh(ch) {
   renderStudioBands();
 }
 function studioAddBand() {
-  const fs =, arr = studioAllBands[studioActiveCh];
+  const fs = [60, 150, 400, 1000, 3000, 8000], arr = studioAllBands[studioActiveCh];
   arr.push({type:"Peaking", freq:fs[arr.length % fs.length], gain:0.0, q:1.41});
   studioSelBand = arr.length - 1; renderStudioBands();
 }
