@@ -55,7 +55,17 @@
   </section>
 
   <section id="tab-ajuste" class="tab-content">
-    <div class="card"><h2>Alineacion Temporal Global (ms)</h2><p style="color:var(--muted)">Usa la pestana 2. RUTEO / VIAS para editar cada canal con su grafica PEQ.</p></div>
+    <div class="ajuste-grid">
+      <div class="card"><h2>Alineacion Temporal y Fase (34.3 cm/ms)</h2><div id="align-list" class="align-list"></div></div>
+      <div class="card" style="justify-content:space-between;">
+        <div><h2>Memorias Completas de Sistema</h2><div id="presets-grid" class="presets-grid"></div></div>
+        <div style="border-top:1px solid var(--border);padding-top:12px;">
+          <h2>Persistencia en CamillaDSP</h2>
+          <button class="tab-btn active" style="width:100%;padding:12px;" onclick="savePermanentYaml()">GUARDAR EN YAML PERMANENTE</button>
+          <div id="yaml-save-msg" style="margin-top:8px;font-size:0.78rem;color:var(--accent);min-height:1.2em;"></div>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
 

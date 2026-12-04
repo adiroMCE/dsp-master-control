@@ -466,3 +466,61 @@ def fir_profile():
             c.disconnect()
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 200
+
+
+import json, shutil, yaml
+
+ACTIVE_YAML_PATH = "/home/diro/camilladsp/configs/crossover_3vias.yml"
+PRESETS_JSON_PATH = "/home/diro/camilladsp/configs/presets.json"
+
+@dsp_bp.route("/api/save_yaml", methods=("POST",))
+def save_yaml():
+    c = None
+    try:
+        c = get_cdsp()
+        try:
+            cfg = c.config.active()
+            if os.path.isfile(ACTIVE_YAML_PATH):
+                shutil.copy2(ACTIVE_YAML_PATH, ACTIVE_YAML_PATH + ".bak")
+            with open(ACTIVE_YAML_PATH, "w", encoding="utf-8") as f:
+                yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=True)
+            return jsonify({"ok": True, "path": ACTIVE_YAML_PATH}), 200
+        finally:
+            c.disconnect()
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 200
+
+@dsp_bp.route("/api/presets", methods=("GET", "POST"))
+def system_presets():
+    try:
+        presets = {}
+        if os.path.isfile(PRESETS_JSON_PATH):
+            with open(PRESETS_JSON_PATH, "r", encoding="utf-8") as f:
+                presets = json.load(f)
+        if request.method == "GET":
+            meta = {k: {"name": v.get("name", f"Memoria {k}"), "saved_at": v.get("saved_at", "")} for k, v in presets.items()}
+            return jsonify({"ok": True, "presets": meta}), 200
+        data = request.get_json(silent=True) or {}
+        action = str(data.get("action", "")).strip()
+        slot = str(data.get("slot", "")).strip().upper()
+        if slot not in ("A", "B", "C", "D"):
+            return jsonify({"ok": False, "error": "Slot no valido"}), 200
+        c = get_cdsp()
+        try:
+            if action == "save":
+                from datetime import datetime
+                name = str(data.get("name") or f"Memoria {slot}").strip()[:28]
+                presets[slot] = {"name": name, "saved_at": datetime.now().strftime("%d/%m %H:%M"), "config": c.config.active()}
+                with open(PRESETS_JSON_PATH, "w", encoding="utf-8") as f:
+                    json.dump(presets, f, indent=2)
+                return jsonify({"ok": True, "slot": slot, "name": name}), 200
+            if action == "load":
+                if slot not in presets or "config" not in presets[slot]:
+                    return jsonify({"ok": False, "error": f"Memoria {slot} vacia"}), 200
+                c.config.set_active(presets[slot]["config"])
+                return jsonify({"ok": True, "slot": slot, "name": presets[slot].get("name", f"Memoria {slot}")}), 200
+            return jsonify({"ok": False, "error": "Accion no valida"}), 200
+        finally:
+            c.disconnect()
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 200

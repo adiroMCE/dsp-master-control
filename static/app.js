@@ -667,7 +667,7 @@ function animateAnalogVus() {
 }
 
 async function updateAll() {
-  buildStrips();
+  buildStrips();buildAlignBoard();
   try {
     const r = await fetch("/api/status"), d = await r.json();
     if (d.ok) {
@@ -699,7 +699,7 @@ async function updateAll() {
         document.getElementById("st-in1-"+o.ch).classList.toggle("on", o.in_ch === 1);
         document.getElementById("st-del-"+o.ch).innerText = o.delay.toFixed(2);
         document.getElementById("st-gain-"+o.ch).innerText = o.gain.toFixed(1);
-        document.getElementById("st-inv-"+o.ch).classList.toggle("inv", o.inverted);
+        document.getElementById("st-inv-"+o.ch).classList.toggle("inv", o.inverted);const r=document.getElementById("al-rng-"+o.ch);if(r&&document.activeElement!==r)r.value=o.delay;previewAlign(o.ch,o.delay);const b=document.getElementById("al-inv-"+o.ch);if(b){b.classList.toggle("inv",o.inverted);b.innerText=o.inverted?"180° INV":"0° NORM";}
         document.getElementById("st-mut-"+o.ch).classList.toggle("mut", Boolean(o.mute));
         document.getElementById("st-fir-"+o.ch).classList.toggle("on", o.fir_active);
         const db = Math.max(-60, o.rms);
@@ -764,5 +764,33 @@ async function setFirProfile(prof) {
   }
 }
 
-window.onload = () => { updateAll(); loadFirProfile(); };
+window.onload = () => { updateAll(); 
+function buildAlignBoard(){
+  const w=document.getElementById("align-list");if(!w||w.innerHTML!=="")return;let h="";
+  for(let c=0;c<6;c++)h+=`<div class="align-row"><strong style="font-size:0.82rem;">${stripNames[c]}</strong><input type="range" id="al-rng-${c}" min="0" max="15" step="0.05" value="0" oninput="previewAlign(${c},this.value)" onchange="setStrip(${c},'delay',parseFloat(this.value))"><div class="s-val"><button onclick="stepStrip(${c},'delay',-0.05)">-</button><span id="al-val-${c}">0.00 ms (0.0 cm)</span><button onclick="stepStrip(${c},'delay',0.05)">+</button></div><button class="s-btn" id="al-inv-${c}" onclick="setStrip(${c},'inverted',0)">0° NORM</button></div>`;
+  w.innerHTML=h;
+}
+function previewAlign(c,v){const m=Math.max(0,parseFloat(v)||0),e=document.getElementById("al-val-"+c);if(e)e.innerText=`${m.toFixed(2)} ms (${(m*34.3).toFixed(1)} cm)`;}
+async function loadPresets(){
+  const g=document.getElementById("presets-grid");if(!g)return;
+  const r=await fetch("/api/presets"),d=await r.json(),meta=(d.ok&&d.presets)?d.presets:{};let h="";
+  ["A","B","C","D"].forEach(s=>{const i=meta[s];h+=`<div class="preset-slot"><div style="font-weight:bold;font-size:0.84rem;">${s} • ${i?i.name:"Memoria "+s}</div><div style="font-size:0.7rem;color:var(--muted);">${i&&i.saved_at?"Guardado: "+i.saved_at:"Vacia"}</div><div class="preset-slot-actions"><button class="s-btn on" onclick="loadSystemPreset('${s}')">CARGAR</button><button class="s-btn" onclick="saveSystemPreset('${s}')">GUARDAR</button></div></div>`;});
+  g.innerHTML=h;
+}
+async function saveSystemPreset(slot){
+  const name=prompt(`Nombre Memoria ${slot}:`,`Ajuste ${slot}`);if(name===null)return;
+  const r=await fetch("/api/presets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save",slot,name})}),d=await r.json();
+  document.getElementById("yaml-save-msg").innerText=d.ok?`Memoria ${slot} guardada.`:`Error: ${d.error}`;loadPresets();
+}
+async function loadSystemPreset(slot){
+  const r=await fetch("/api/presets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"load",slot})}),d=await r.json();
+  document.getElementById("yaml-save-msg").innerText=d.ok?`Memoria ${slot} (${d.name}) aplicada.`:`Error: ${d.error}`;if(d.ok){updateAll();loadFirProfile();}
+}
+async function savePermanentYaml(){
+  const m=document.getElementById("yaml-save-msg");m.innerText="Guardando YAML...";
+  const r=await fetch("/api/save_yaml",{method:"POST"}),d=await r.json();
+  m.innerText=d.ok?"Guardado permanente en crossover_3vias.yml (.bak creado).":`Error: ${d.error}`;
+}
+
+loadFirProfile();loadPresets(); };
 
