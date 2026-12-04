@@ -923,7 +923,7 @@ function cycleXover3Order(w, side) {
 }
 
 function setXover3Freq(w, side, val) {
-  const f = Math.max(20, Math.min(20000, Math.round(Number(val) || 100)));
+  const f = clampWayFreq(w, val);
   xover3State[w][side].freq = f;
   xover3State[w][side].on = side === "hp" ? f > 20 : f < 20000;
   renderXover3Cards();
@@ -1141,11 +1141,14 @@ function drawXover3Curve() {
 
     [["hp", w.hp], ["lp", w.lp]].forEach(([side, flt]) => {
       if (!flt.on) return;
-      const nx = studioFreqToX(flt.freq, W);
-      const ny = xover3DbToY(flt.type==='LinkwitzRiley'?-6:-3, H);
-      ctx.beginPath(); ctx.arc(nx, ny, 7, 0, Math.PI * 2);
+      const {baseX, baseY, nx, ny} = xoverNodeCoords(w, side, flt, W, H);
+      ctx.strokeStyle = w.color; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.lineTo(nx, ny); ctx.stroke();
+      ctx.beginPath(); ctx.arc(nx, ny, 9.5, 0, Math.PI * 2);
       ctx.fillStyle = w.color; ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+      ctx.lineWidth = 1.8; ctx.strokeStyle = "#0b101b"; ctx.stroke();
+      ctx.fillStyle = "#0b101b"; ctx.font = "bold 7.5px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(side.toUpperCase(), nx, ny + 2.5);
     });
   });
 }
@@ -1159,7 +1162,8 @@ function bindXover3Events() {
     xover3State.forEach((w, wi) => {
       [["hp", w.hp], ["lp", w.lp]].forEach(([side, flt]) => {
         if (!flt.on) return;
-        const d = Math.hypot(p.x - studioFreqToX(flt.freq, cv.width), p.y - xover3DbToY(flt.type==='LinkwitzRiley'?-6:-3, cv.height));
+        const {nx, ny} = xoverNodeCoords(w, side, flt, cv.width, cv.height);
+        const d = Math.hypot(p.x - nx, p.y - ny);
         if (d < bd) { bd = d; best = {w: wi, side}; }
       });
     });
@@ -1168,7 +1172,7 @@ function bindXover3Events() {
   cv.addEventListener("mousedown", e => { if (e.button === 0) { xover3Drag = hitNode(getP(e)); if (menu) menu.style.display = "none"; } });
   window.addEventListener("mousemove", e => {
     if (!xover3Drag) return;
-    const f = studioXToFreq(getP(e).x, cv.width);
+    const f = clampWayFreq(xover3Drag.w, studioXToFreq(getP(e).x, cv.width));
     xover3State[xover3Drag.w][xover3Drag.side].freq = f;
     renderXover3Cards();
   });
@@ -1184,4 +1188,56 @@ function bindXover3Events() {
     menu.style.left = e.clientX + "px"; menu.style.top = e.clientY + "px"; menu.style.display = "flex";
   });
   window.addEventListener("click", e => { if (menu && !menu.contains(e.target)) menu.style.display = "none"; });
+}
+
+
+const defaultDriverLimits = [
+  {name:"1. GRAVES (LOW)", minHz:20, maxHz:800},
+  {name:"2. MEDIOS (MID)", minHz:120, maxHz:6000},
+  {name:"3. AGUDOS (HIGH)", minHz:1500, maxHz:20000}
+];
+let driverLimits = JSON.parse(localStorage.getItem("dspDriverLimits") || "null") || defaultDriverLimits;
+
+function clampWayFreq(w, freq) {
+  const lim = driverLimits[w] || {minHz: 20, maxHz: 20000};
+  const f = Math.round(Number(freq) || lim.minHz);
+  return Math.max(lim.minHz, Math.min(lim.maxHz, f));
+}
+
+function renderDriverLimits() {
+  const box = document.getElementById("driver-limits-list"); if (!box) return;
+  box.innerHTML = driverLimits.map((l, i) => `
+    <div style="display:grid;grid-template-columns:180px 1fr 1fr;gap:14px;align-items:center;background:rgba(0,0,0,0.28);border:1px solid var(--border);border-radius:8px;padding:12px;">
+      <strong style="color:${xover3State[i].color};">${l.name}</strong>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:0.76rem;color:var(--muted);">Limite Inferior HP (Hz)
+        <input type="number" id="lim-min-${i}" min="20" max="20000" value="${l.minHz}" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:7px;border-radius:6px;font-family:monospace;">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:0.76rem;color:var(--muted);">Limite Superior LP (Hz)
+        <input type="number" id="lim-max-${i}" min="20" max="20000" value="${l.maxHz}" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:7px;border-radius:6px;font-family:monospace;">
+      </label>
+    </div>
+  `).join("");
+}
+
+function saveDriverLimits() {
+  for (let i = 0; i < 3; i++) {
+    const mn = Math.max(20, Math.min(19900, Number(document.getElementById("lim-min-"+i).value) || 20));
+    const mx = Math.max(mn + 10, Math.min(20000, Number(document.getElementById("lim-max-"+i).value) || 20000));
+    driverLimits[i] = {name: driverLimits[i].name, minHz: mn, maxHz: mx};
+    xover3State[i].hp.freq = clampWayFreq(i, xover3State[i].hp.freq);
+    xover3State[i].lp.freq = clampWayFreq(i, xover3State[i].lp.freq);
+  }
+  localStorage.setItem("dspDriverLimits", JSON.stringify(driverLimits));
+  const m = document.getElementById("limits-msg");
+  if (m) m.innerText = "✓ Limites de proteccion guardados y aplicados.";
+  renderXover3Cards();
+}
+
+function xoverNodeCoords(w, side, flt, W, H) {
+  const baseX = studioFreqToX(flt.freq, W);
+  const baseY = xover3DbToY(flt.type === "LinkwitzRiley" ? -6 : -3, H);
+  // Desplazamiento visual: HP arriba-derecha, LP abajo-izquierda para evitar solapamientos
+  const ox = side === "hp" ? 11 : -11;
+  const oy = side === "hp" ? -8 : 8;
+  return {baseX, baseY, nx: Math.max(46, Math.min(W - 18, baseX + ox)), ny: Math.max(14, Math.min(H - 26, baseY + oy))};
 }
