@@ -63,7 +63,7 @@ async function openPeq(ch) {
 }
 function closePeq() { document.getElementById("peqModal").classList.remove("open"); }
 function addPeqBand() {
-  const fs =;
+  const fs = [60, 150, 400, 1000, 3000, 8000];
   peqBands.push({type:"Peaking", freq:fs[peqBands.length % fs.length], gain:0.0, q:1.41, enabled:true});
   selectedPeqIdx = peqBands.length - 1; renderPeq();
 }
