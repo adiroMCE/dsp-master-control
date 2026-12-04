@@ -1039,7 +1039,27 @@ function drawStudioEq() {
   });
 }
 
-function drawXoverRta(pb){ const a=document.getElementById('studioRtaCanvas'), b=document.getElementById('xoverRtaCanvas'); if(a&&b&&b.offsetParent){ b.getContext('2d').drawImage(a,0,0,b.width,b.height); } }
+function drawXoverRta(pb) {
+  const cv = document.getElementById("xoverRtaCanvas"); if (!cv || !cv.offsetParent) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height; ctx.clearRect(0,0,W,H); ctx.font="10px monospace"; ctx.textAlign="center";
+  const lE = Array.isArray(pb)&&pb.length>=2 ? Math.max(0.05,(Math.max(pb[0],pb[1])+60)/60) : 0.08;
+  const mE = Array.isArray(pb)&&pb.length>=4 ? Math.max(0.05,(Math.max(pb[2],pb[3])+60)/60) : 0.08;
+  const hE = Array.isArray(pb)&&pb.length>=6 ? Math.max(0.05,(Math.max(pb[4],pb[5])+60)/60) : 0.08;
+  const colW = (W - 60) / isoFreqs31.length;
+  isoFreqs31.forEach((f, idx) => {
+    const x = studioFreqToX(f, W); ctx.fillStyle = "#7c8ba3"; ctx.fillText(f>=1000?(f/1000)+"K":String(f), x, 12);
+    const base = idx<9?lE:(idx<21?mE:hE), mod = 0.62 + 0.38*Math.sin(phaseAngle*(0.35+idx*0.11)+idx*0.7);
+    const tSeg = Math.max(1, Math.min(14, Math.round(base * mod * 14)));
+    studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx]*0.85 + tSeg*0.15;
+    studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(1, studioRtaPeaks[idx]-0.12);
+    const bw = Math.max(8, colW - 4), sH = (H - 24) / 14;
+    for (let s = 0; s < 14; s++) {
+      const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
+      ctx.fillStyle = act ? (s>11?"#38bdf8":"#2dd4bf") : "rgba(30,48,68,0.45)";
+      ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(2, sH - 2));
+    }
+  });
+}
 
 function renderXover3Cards() {
   const wrap = document.getElementById("xover3-cards"); if (!wrap) return;
@@ -1061,8 +1081,8 @@ function renderXover3Cards() {
         <span class="lbl-r">Frequency</span>
 
         <span class="lbl-l">Filter Type</span>
-        <button class="xcell blue" onclick="cycleXover3Order(${i},'hp')">${w.hp.order*6}dB</button>
-        <button class="xcell blue" onclick="cycleXover3Order(${i},'lp')">${w.lp.order*6}dB</button>
+        <button class="xcell blue" onclick="cycleXover3Order(${i},'hp')">${w.hp.type==='LinkwitzRiley'?'LR':'BW'} ${w.hp.order*6}dB</button>
+        <button class="xcell blue" onclick="cycleXover3Order(${i},'lp')">${w.lp.type==='LinkwitzRiley'?'LR':'BW'} ${w.lp.order*6}dB</button>
         <span class="lbl-r">Filter Type</span>
       </div>
     </div>
@@ -1070,11 +1090,22 @@ function renderXover3Cards() {
   drawXover3Curve();
 }
 
+function singleFilterDb(flt, f, isHp) {
+  if (!flt.on) return 0;
+  if (isHp && flt.freq <= 20) return 0;
+  if (!isHp && flt.freq >= 20000) return 0;
+  const ratio = isHp ? (flt.freq / f) : (f / flt.freq);
+  const ord = Number(flt.order) || 4;
+  if (flt.type === "LinkwitzRiley") {
+    const halfOrd = ord / 2;
+    const mag1 = 1 / Math.sqrt(1 + Math.pow(ratio, 2 * halfOrd));
+    return 20 * Math.log10(Math.max(1e-5, mag1 * mag1));
+  }
+  const mag = 1 / Math.sqrt(1 + Math.pow(ratio, 2 * ord));
+  return 20 * Math.log10(Math.max(1e-5, mag));
+}
 function xoverWayDb(w, f) {
-  let db = 0;
-  if (w.hp.on && w.hp.freq > 20 && f < w.hp.freq) db -= (w.hp.order * 6) * Math.log2(w.hp.freq / f);
-  if (w.lp.on && w.lp.freq < 20000 && f > w.lp.freq) db -= (w.lp.order * 6) * Math.log2(f / w.lp.freq);
-  return db;
+  return singleFilterDb(w.hp, f, true) + singleFilterDb(w.lp, f, false);
 }
 
 function xover3DbToY(db, H) { return ((6 - Math.max(-36, Math.min(6, db))) / 42) * (H - 20); }
@@ -1111,7 +1142,7 @@ function drawXover3Curve() {
     [["hp", w.hp], ["lp", w.lp]].forEach(([side, flt]) => {
       if (!flt.on) return;
       const nx = studioFreqToX(flt.freq, W);
-      const ny = xover3DbToY(-3, H);
+      const ny = xover3DbToY(flt.type==='LinkwitzRiley'?-6:-3, H);
       ctx.beginPath(); ctx.arc(nx, ny, 7, 0, Math.PI * 2);
       ctx.fillStyle = w.color; ctx.fill();
       ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
@@ -1128,7 +1159,7 @@ function bindXover3Events() {
     xover3State.forEach((w, wi) => {
       [["hp", w.hp], ["lp", w.lp]].forEach(([side, flt]) => {
         if (!flt.on) return;
-        const d = Math.hypot(p.x - studioFreqToX(flt.freq, cv.width), p.y - xover3DbToY(-3, cv.height));
+        const d = Math.hypot(p.x - studioFreqToX(flt.freq, cv.width), p.y - xover3DbToY(flt.type==='LinkwitzRiley'?-6:-3, cv.height));
         if (d < bd) { bd = d; best = {w: wi, side}; }
       });
     });
@@ -1138,14 +1169,7 @@ function bindXover3Events() {
   window.addEventListener("mousemove", e => {
     if (!xover3Drag) return;
     const f = studioXToFreq(getP(e).x, cv.width);
-    const link = document.getElementById("xover3-link-lr");
     xover3State[xover3Drag.w][xover3Drag.side].freq = f;
-    if (link && link.checked) {
-      if (xover3Drag.w === 0 && xover3Drag.side === "lp") xover3State[1].hp.freq = f;
-      if (xover3Drag.w === 1 && xover3Drag.side === "hp") xover3State[0].lp.freq = f;
-      if (xover3Drag.w === 1 && xover3Drag.side === "lp") xover3State[2].hp.freq = f;
-      if (xover3Drag.w === 2 && xover3Drag.side === "hp") xover3State[1].lp.freq = f;
-    }
     renderXover3Cards();
   });
   window.addEventListener("mouseup", () => { if (xover3Drag) { xover3Drag = null; applyXover3All(); } });
