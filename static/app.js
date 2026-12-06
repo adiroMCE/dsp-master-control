@@ -697,8 +697,32 @@ function drawAnalogVU(canvasId, label, dbVal, stateObj) {
   ctx.restore();
 }
 
+
+let vuSensMode = "auto";
+let vuAutoBoost = 14.0;
+
+function setVuSens(mode) {
+  vuSensMode = mode;
+  [0, 12, 20, "auto"].forEach(m => {
+    const b = document.getElementById("vusens-" + m);
+    if (b) b.classList.toggle("on", m === mode);
+  });
+}
+
+function applyVuSens(rawDb) {
+  if (rawDb <= -80) return -60;
+  if (vuSensMode === "auto") {
+    // Ajuste automatico suave para mantener la aguja en la zona musical (-7 a -1 dB)
+    const targetPeak = -3.0;
+    const needed = Math.max(0, Math.min(34, targetPeak - rawDb));
+    vuAutoBoost = needed > vuAutoBoost ? vuAutoBoost * 0.85 + needed * 0.15 : vuAutoBoost * 0.985 + needed * 0.015;
+    return rawDb + vuAutoBoost;
+  }
+  return rawDb + Number(vuSensMode || 0);
+}
+
 function updateAnalogVULevels(left, right) {
-  vuInputLevels = [left, right];
+  vuInputLevels = [applyVuSens(left), applyVuSens(right)];
   if (document.body.classList.contains("retro")) startAnalogVuAnimation();
 }
 function startAnalogVuAnimation() {
@@ -784,11 +808,9 @@ async function fastTelemetryTick() {
     const r = await fetch("/api/status"), d = await r.json();
     if (d.ok) {
       document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
-      currentVol = d.volume; isMuted = d.mute;
-      document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
-      const mb = document.getElementById("main-mute");
-      mb.innerText = isMuted ? "MUTED" : "SONIDO"; mb.classList.toggle("muted", isMuted);
-      vuInputLevels = [d.cap_rms[0], d.cap_rms[1]];
+      currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
+      const mb = document.getElementById("main-mute"); if (mb) { mb.innerText = d.mute ? "MUTE ON" : "SONIDO"; mb.classList.toggle("muted", d.mute); }
+      updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       for (let i = 0; i < stripNames.length; i++) {
         const el = document.getElementById("m" + i);
         if (el && d.pb_rms[i] !== undefined) el.style.height = Math.max(0, Math.min(100, ((d.pb_rms[i] + 60) / 60) * 100)) + "%";
