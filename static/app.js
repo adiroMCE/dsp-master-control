@@ -2131,13 +2131,13 @@ function drawDynamicsCharts(liveInDb = null) {
   }
 }
 
-let fxActive = {ms: false, color: false, cf: false};
+let fxActive = {ms: false, color: false, cf: false, tilt: false};
 function switchRackBank(bank) {
   document.getElementById("btn-rack-dyn").classList.toggle("on", bank === "dyn");
   document.getElementById("btn-rack-daw").classList.toggle("on", bank === "daw");
   document.getElementById("rack-bank-dyn").style.display = bank === "dyn" ? "grid" : "none";
   document.getElementById("rack-bank-daw").style.display = bank === "daw" ? "grid" : "none";
-  if (bank === "daw") { loadFxRack(); loadLv2Catalog(); }
+  if (bank === "daw") { loadFxRack(); }
 }
 function toggleFxMod(m) {
   fxActive[m] = !fxActive[m];
@@ -2153,11 +2153,12 @@ function updFxLabels() {
   g("lbl-ms-side").innerText = (Number(g("fx-ms-side").value) > 0 ? "+" : "") + Number(g("fx-ms-side").value).toFixed(1) + " dB";
   g("lbl-color-drive").innerText = g("fx-color-drive").value + " %";
   g("lbl-cf-amt").innerText = g("fx-cf-amt").value + " %";
+  if (g("lbl-tilt-slope")) { const s = Number(g("fx-tilt-slope").value); g("lbl-tilt-slope").innerText = (s > 0 ? "+" : "") + s.toFixed(1) + " dB"; g("lbl-tilt-air").innerText = "+" + Number(g("fx-tilt-air").value).toFixed(1) + " dB"; }
 }
 async function loadFxRack() {
   const r = await fetch("/api/fx_rack/state"), d = await r.json(); if (!d.ok) return;
-  fxActive = {ms: d.ms.on, color: d.color.on, cf: d.crossfeed.on};
-  ["ms","color","cf"].forEach(m => { const b = document.getElementById("fx-"+m+"-on"); if (b) { b.classList.toggle("on", fxActive[m]); b.innerText = fxActive[m] ? "ACTIVO" : "BYPASS"; } });
+  fxActive = {ms: d.ms.on, color: d.color.on, cf: d.crossfeed.on, tilt: !!(d.tilt && d.tilt.on)}; if (d.tilt && document.getElementById("fx-tilt-slope")) { document.getElementById("fx-tilt-slope").value = d.tilt.slope; document.getElementById("fx-tilt-air").value = d.tilt.air; }
+  ["ms","color","cf","tilt"].forEach(m => { const b = document.getElementById("fx-"+m+"-on"); if (b) { b.classList.toggle("on", fxActive[m]); b.innerText = fxActive[m] ? "ACTIVO" : "BYPASS"; } });
   updFxLabels();
 }
 async function saveFxRack() {
@@ -2166,178 +2167,9 @@ async function saveFxRack() {
   const payload = {
     ms: {on: fxActive.ms, width: g("fx-ms-width").value, mid_gain: g("fx-ms-mid").value, side_gain: g("fx-ms-side").value},
     color: {on: fxActive.color, mode: g("fx-color-mode").value, drive: g("fx-color-drive").value},
-    crossfeed: {on: fxActive.cf, amount: g("fx-cf-amt").value}
+    crossfeed: {on: fxActive.cf, amount: g("fx-cf-amt").value},
+    tilt: {on: fxActive.tilt, slope: g("fx-tilt-slope").value, air: g("fx-tilt-air").value}
   };
   const r = await fetch("/api/fx_rack/state", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)}), d = await r.json();
   if (msg) msg.innerText = d.ok ? "✓ Add-ins DAW aplicados en CamillaDSP" : ("Error: " + d.error);
-}
-async function loadLv2Catalog() {
-  const sel = document.getElementById("lv2-plugin-select"), lbl = document.getElementById("lv2-count-lbl");
-  if (!sel) return;
-  if (lbl) lbl.innerText = "Escaneando bundles LV2 en Raspberry Pi...";
-  try {
-    const r = await fetch("/api/fx_rack/lv2_list"), d = await r.json();
-    if (d.ok) {
-      if (lbl) lbl.innerText = `${d.count} plugins/bundles LV2 ARM64 detectados`;
-      allLv2Plugins = d.plugins || []; filterLv2Catalog(); controlLv2Host("status");
-    } else if (lbl) {
-      lbl.innerText = "Error escaneando LV2";
-    }
-  } catch (e) {
-    if (lbl) lbl.innerText = "Error de conexión con backend LV2";
-  }
-}
-
-
-let allLv2Plugins = [];
-
-function describeLv2Plugin(name, uri) {
-  const s = (name + " " + uri).toLowerCase();
-  const ch = s.includes("_ms") || s.includes("mid_side") ? "Mid/Side (Centro + Lateral)"
-           : s.includes("_lr") || s.includes("left_right") ? "Dual Mono L/R independiente"
-           : s.includes("stereo") || s.includes("_x2") ? "Estéreo"
-           : s.includes("mono") || s.includes("_x1") ? "Mono" : "Multicanal";
-
-  let role = "Procesador DAW nativo LV2 de alta precisión.";
-  if (s.includes("mb_compressor") || s.includes("multiband_compressor"))
-    role = "Compresor Multibanda: controla graves, medios y agudos por separado para dar pegada y equilibrio.";
-  else if (s.includes("sc_compressor") || s.includes("sidechain"))
-    role = "Compresor Sidechain: atenúa la señal siguiendo una entrada externa para limpiar graves.";
-  else if (s.includes("compressor") || s.includes("zamcomp") || s.includes("dyna_processor"))
-    role = "Compresor Dinámico: reduce picos y nivela el rango dinámico con ataque/relajación de estudio.";
-  else if (s.includes("limiter") || s.includes("maximizer"))
-    role = "Limitador / Maximizador: protege contra clipping digital y eleva el volumen percibido con seguridad.";
-  else if (s.includes("para_equalizer") || s.includes("pareq") || s.includes("zameq"))
-    role = "Ecualizador Paramétrico quirúrgico: ajusta frecuencia, ganancia y Q con curvas analógicas/digitales.";
-  else if (s.includes("graphic_equalizer") || s.includes("geq"))
-    role = "Ecualizador Gráfico multibanda: esculpe el balance tonal general por bandas fijas.";
-  else if (s.includes("gate") || s.includes("expander"))
-    role = "Puerta de Ruido / Expansor: atenúa ruido de fondo entre frases y mejora la limpieza dinámica.";
-  else if (s.includes("tube") || s.includes("valve") || s.includes("saturat") || s.includes("exciter") || s.includes("warm"))
-    role = "Saturador / Excitador Armónico: añade calidez de válvulas o cinta y brillo armónico musical.";
-  else if (s.includes("reverb") || s.includes("dragonfly") || s.includes("room_builder"))
-    role = "Reverberación Acústica: recrea el espacio y la cola ambiental de salas de estudio o auditorios.";
-  else if (s.includes("impulse") || s.includes("convolver"))
-    role = "Convolución FIR: aplica respuestas al impulso (IR) de recintos, pantallas o hardware clásico.";
-  else if (s.includes("crossover"))
-    role = "Divisor de Frecuencias (Crossover): separa bandas de graves, medios y agudos con filtros de fase controlada.";
-  else if (s.includes("phase") || s.includes("delay") || s.includes("latency"))
-    role = "Alineación de Fase / Retardo: corrige desfases temporales entre canales o vías acústicas.";
-  else if (s.includes("spectrum") || s.includes("analyzer") || s.includes("oscilloscope") || s.includes("meter") || s.includes("loudness") || s.includes("ab_tester"))
-    role = "Analizador / Medidor de Estudio: inspecciona espectro, fase, LUFS o realiza comparativas A/B sin alterar el audio.";
-  else if (s.includes("flanger") || s.includes("chorus") || s.includes("phaser") || s.includes("slap"))
-    role = "Modulación / Efecto Temporal: aporta amplitud, movimiento estéreo o eco corto creativo.";
-
-  const suite = s.includes("lsp") ? "LSP Studio" : s.includes("zam") ? "ZamAudio" : s.includes("dragonfly") ? "Dragonfly" : "LV2 ARM64";
-  return `[${suite} · ${ch}] ${role}`;
-}
-
-function showLv2Info(uri) {
-  const box = document.getElementById("lv2-plugin-desc");
-  if (!box) return;
-  const p = allLv2Plugins.find(x => x.uri === uri);
-  if (!p) return;
-  box.innerHTML = `<strong style="color:#38bdf8;">${p.name}:</strong> ${describeLv2Plugin(p.name, p.uri)}`;
-}
-
-function renderLv2Options(list) {
-  const sel = document.getElementById("lv2-plugin-select");
-  if (!sel) return;
-  sel.innerHTML = list.length
-    ? list.map(p => {
-        const desc = describeLv2Plugin(p.name, p.uri).replace(/"/g, "&quot;");
-        return `<option value="${p.uri}" title="${desc}" onmouseover="showLv2Info(this.value)">${p.name}</option>`;
-      }).join("")
-    : `<option value="">Sin coincidencias para ese filtro</option>`;
-  sel.onchange = () => showLv2Info(sel.value);
-  if (list.length) showLv2Info(list[0].uri);
-}
-function filterLv2Catalog() {
-  const q = (document.getElementById("lv2-search-input")?.value || "").toLowerCase().trim();
-  const filtered = q ? allLv2Plugins.filter(p => p.name.toLowerCase().includes(q) || p.uri.toLowerCase().includes(q)) : allLv2Plugins;
-  renderLv2Options(filtered);
-}
-
-let lv2SeriesOn = false;
-function openLv2GuiWindow() {
-  const url = `http://${window.location.hostname}:6080/vnc.html?autoconnect=1&resize=scale`;
-  window.open(url, "LV2PluginGUI", "width=1120,height=740,menubar=no,toolbar=no,location=no,status=no");
-}
-function toggleLv2Series() {
-  controlLv2Host(lv2SeriesOn ? "bypass_on" : "bypass_off");
-}
-
-async function loadLv2WebControls(uri) {
-  const box = document.getElementById("lv2-web-params");
-  if (!box || !uri) return;
-  box.style.display = "block";
-  box.innerHTML = `<span style="font-size:11px;color:#94a3b8;">Leyendo parámetros LV2...</span>`;
-  try {
-    const r = await fetch("/api/fx_rack/lv2_controls?uri=" + encodeURIComponent(uri)), d = await r.json();
-    if (!d.ok || !d.controls || !d.controls.length) {
-      box.innerHTML = `<span style="font-size:11px;color:#94a3b8;">Este plugin es solo visualizador o no expone controles ajustables.</span>`;
-      return;
-    }
-    box.innerHTML = `<div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:6px;">PARÁMETROS DEL PLUGIN (${d.controls.length})</div>` +
-      d.controls.map(c => {
-        const step = c.is_int ? 1 : ((c.max - c.min) / 200).toFixed(4);
-        return `<div style="display:grid;grid-template-columns:135px 1fr 56px;gap:6px;align-items:center;margin-bottom:4px;font-size:11px;">
-          <span title="${c.symbol}" style="color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.name}</span>
-          <input type="range" min="${c.min}" max="${c.max}" step="${step}" value="${c.default}" oninput="this.nextElementSibling.innerText=Number(this.value).toFixed(${c.is_int?0:2}); setLv2Param('${c.symbol}', this.value)">
-          <span style="color:#4ade80;font-family:monospace;text-align:right;">${Number(c.default).toFixed(c.is_int?0:2)}</span>
-        </div>`;
-      }).join("");
-  } catch (e) {
-    box.innerHTML = `<span style="font-size:11px;color:#f87171;">No se pudieron leer los controles.</span>`;
-  }
-}
-
-async function controlLv2Host(action) {
-  const st = document.getElementById("lv2-host-status");
-  const btnS = document.getElementById("btn-lv2-series");
-  const uri = document.getElementById("lv2-plugin-select")?.value || "";
-  const ui_mode = document.getElementById("lv2-ui-mode")?.value || "web";
-  if (st) st.innerText = action === "start" ? "Cargando plugin LV2..." : "Actualizando...";
-  const opts = action === "status"
-    ? {method: "GET"}
-    : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action, uri, ui_mode})};
-  try {
-    const r = await fetch("/api/fx_rack/lv2_host", opts), d = await r.json();
-    if (d.ok) {
-      lv2SeriesOn = !!d.series;
-      if (btnS) {
-        btnS.classList.toggle("on", lv2SeriesOn);
-        btnS.innerText = lv2SeriesOn ? "ACTIVO" : "BYPASS";
-      }
-      if (action === "start") {
-        if (ui_mode === "web") loadLv2WebControls(uri);
-        else {
-          const box = document.getElementById("lv2-web-params");
-          if (box) box.style.display = "none";
-          openLv2GuiWindow();
-        }
-      } else if (action === "stop") {
-        const box = document.getElementById("lv2-web-params");
-        if (box) box.style.display = "none";
-      }
-    }
-    if (st) {
-      st.style.color = d.ok ? (d.series ? "#4ade80" : (d.running ? "#facc15" : "#94a3b8")) : "#f87171";
-      st.innerText = d.ok ? d.info : ("⚠ " + d.error);
-    }
-  } catch (e) {
-    if (st) st.innerText = "Error de red con host LV2";
-  }
-}
-
-let lv2ParamTimer = null;
-function setLv2Param(symbol, value) {
-  clearTimeout(lv2ParamTimer);
-  lv2ParamTimer = setTimeout(() => {
-    fetch("/api/fx_rack/lv2_controls", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({symbol, value: Number(value)})
-    });
-  }, 40);
 }
