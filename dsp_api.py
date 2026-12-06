@@ -269,9 +269,7 @@ def channel_fir(ch):
 def channel_xover(ch):
     c = None
     try:
-        n_ch_x = len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6
-        xmap = get_xover_map(n_ch_x)
-        if ch not in xmap:
+        if ch not in range(8):
             return jsonify({"ok": False, "error": "Canal de salida no válido"}), 404
 
         updates = None
@@ -280,7 +278,7 @@ def channel_xover(ch):
             if not isinstance(data, dict) or not isinstance(data.get("filters"), dict):
                 return jsonify({"ok": False, "error": "Se requiere un objeto 'filters'"}), 400
             updates = {}
-            for kind, filter_name in xmap[ch].items():
+            for kind, filter_name in get_xover_map(8)[ch].items():
                 values = data["filters"].get(kind)
                 if not isinstance(values, dict):
                     return jsonify({"ok": False, "error": f"Falta la configuración de {kind}"}), 400
@@ -308,6 +306,10 @@ def channel_xover(ch):
         c = get_cdsp()
         try:
             cfg = c.config.active()
+            n_ch_x = len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6
+            xmap = get_xover_map(n_ch_x)
+            if ch not in xmap:
+                return jsonify({'ok': False, 'error': 'Canal de salida no válido'}), 404
             n_ch_x = len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6
             xmap = get_xover_map(n_ch_x)
             if ch not in xmap:
