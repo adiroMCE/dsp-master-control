@@ -1,35 +1,61 @@
-# MANUAL TÉCNICO DE INGENIERÍA ACÚSTICA Y DSP
-**Sistema DSP Master Control — Raspberry Pi + CamillaDSP (96 kHz / 64-bit Float) + Roon Bridge + Okto DAC8 Pro**
+# TRATADO DE INGENIERÍA ACÚSTICA Y PROCESAMIENTO DIGITAL DE SEÑALES
+**Guía Docente y Manual de Arquitectura de DSP Master Control**
+*(Raspberry Pi + CamillaDSP 64-bit Float @ 96 kHz + Roon / HQPlayer + Okto DAC8 Pro)*
 
-## 1. Arquitectura General de Audio y Flujo de Señal (0.0 ms Latencia Extra)
-* **Motor DSP de Precisión (64-bit Float):** CamillaDSP ejecuta toda la cadena de procesamiento en coma flotante de doble precisión a 96 kHz nativos, evitando errores de cuantificación incluso con filtros de alto orden o atenuaciones elevadas.
-* **Ruteo ALSA Loopback (`snd-aloop`):** Roon Bridge entrega el flujo PCM bit-perfect en `hw:Loopback,0,0` y CamillaDSP captura directamente desde `hw:Loopback,1,0` sin servidores de audio intermedios (sin PulseAudio, PipeWire ni JACK), garantizando 0.0 ms de latencia extra.
-* **Salida Multicanal hacia Okto DAC8 Pro:** Envío discreto de 6 u 8 canales por USB Audio Class 2.0 asíncrono (`S32LE` a 96 kHz) para sistema activo de 3 vías por canal.
+---
 
-## 2. Solapas del Sistema DSP Master Control (1 a 9)
-* **1. ESCUCHA:** Estado en vivo de Roon Bridge, carga de CPU, temperatura del SoC, frecuencia de muestreo (96 kHz), volumen maestro con headroom seguro y vúmetros.
-* **2. CROSSOVER 3 VIAS:** Filtros Linkwitz-Riley (LR24 / LR48 dB/oct) de fase coherente para Woofer, Midrange y Tweeter, con retardo temporal (Delay en ms/mm) y ganancia por vía.
-* **3. EQ PARAMETRICO (IIR):** Filtros Biquad de precisión (Peaking, LowShelf, HighShelf, Notch, AllPass) por canal o vía.
-* **4. CONVOLUCION FIR:** Convolución rápida FFT para filtros de fase lineal (Linear Phase) generados con REW / rePhase.
-* **5. MEDICION REW:** Generador de barridos logarítmicos y ruido rosa con captura UMIK-1 para respuesta en frecuencia, fase e impulso.
-* **6. SALA & ACUSTICA:** Calculadora modal de sala, estimación RT60 y ubicación óptima de altavoces.
-* **7. PRESETS & PERFILES:** Memorias instantáneas A/B/C/D en caliente.
-* **8. DINAMICA PRO (Banco A + Banco B):** Rack con Bypass individual por módulo para comparativas A/B transparentes.
-* **9. CONFIG & MANUAL:** Diagnóstico ALSA, configuración DAC Okto DAC8 Pro, GitHub y acceso directo a este Manual Técnico.
+## Capítulo 1. El Dominio Digital de Precisión y el Transporte Bit-Perfect
+1. **¿Por qué procesar en 64 bits de coma flotante a 96 kHz?**
+   * El audio digital de consumo llega en enteros de 16 o 24 bits (`S16LE` / `S24LE`). Si aplicamos múltiples filtros IIR en cascada, atenuación digital de volumen y suma de bandas en 24 bits fijos, los errores de redondeo se acumulan en forma de ruido de cuantificación y pérdida de microdetalle.
+   * **CamillaDSP** convierte la entrada en **coma flotante IEEE 754 de 64 bits (`float64`)**, ofreciendo más de 1.500 dB de rango dinámico interno antes de cuantificar al final hacia los 32 bits (`S32LE`) del DAC.
+   * Trabajar a **96 kHz** sitúa la frecuencia de Nyquist en **48 kHz**, alejando los filtros de reconstrucción una octava entera por encima del espectro audible y eliminando el *pre-ringing* y el desfase en la banda de 15–20 kHz.
+2. **Arquitectura ALSA Loopback de Latencia Cero (`snd-aloop`):**
+   * Roon Bridge o HQPlayer entregan el flujo PCM en el dispositivo virtual de reproducción `hw:Loopback,0,0` y CamillaDSP captura exactamente las mismas muestras desde `hw:Loopback,1,0` sin mezcladores del sistema operativo ni resamplers ocultos.
 
-## 3. Solapa 8 — Banco A: Dinámica Pro de Estudio
-* **1. Filtro Subsónico (High-Pass 15–45 Hz):** Protege la excursión mecánica (Xmax) de los woofers frente a resonancias infrasónicas.
-* **2. Compresor Dinámico Transparente:** Threshold, Ratio, Attack, Release y Make-up Gain para control de picos sin aplastar transitorios.
-* **3. Expansor / Puerta de Ruido (Noise Gate):** Atenúa ruido de fondo en pasajes silenciosos sin cortes abruptos.
-* **4. Loudness Fisiológico (Fletcher-Munson):** Compensa graves y agudos extremos en escucha nocturna a bajo volumen.
+---
 
-## 4. Solapa 8 — Banco B: Add-ins DAW Nativos (0.0 ms Latencia)
-* **1. Matriz Mid / Side (Escena Estéreo):** Anchura de escena de `0%` (Mono) a `100%` (Original) hasta `160%` (Escena holográfica) con ganancias independientes de Mid y Side.
-* **2. Color Analógico (Triodo Válvulas vs Cinta Magnética):** Modelado espectral nativo a 96 kHz sin latencia (calidez en 110 Hz + suavizado en 8.5 kHz para Triodo; punch en 65 Hz + presencia en 3.2 kHz para Cinta).
-* **3. Crossfeed Binaural / Auriculares:** Mezcla cruzada filtrada y retardada entre canales L/R para reducir fatiga auditiva.
-* **4. Tilt EQ & Excitador de Aire (12 kHz Pultec):** Inclinación tonal de un solo mando (`-6.0 dB` Cálido a `+6.0 dB` Brillante alrededor de 1 kHz) + brillo sedoso en `12 kHz` (`0.0` a `+6.0 dB`) con **0.0 ms** de latencia adicional.
+## Capítulo 2. Integración Híbrida con Roon, HQPlayer y Okto DAC8 Pro (Límites más allá de 96 kHz)
+1. **Topología recomendada: `Roon Core ➔ HQPlayer ➔ ALSA Loopback (96 kHz) ➔ CamillaDSP ➔ Okto DAC8 Pro`**
+   * **Roon** gestiona la biblioteca, metadatos y envío bit-perfect hacia **HQPlayer**.
+   * **HQPlayer** realiza el sobremuestreo (*upsampling*) de cualquier frecuencia original (44.1 / 48 / 88.2 / 96 / 192 kHz) utilizando filtros de interpolación de fase lineal o mínima (`poly-sinc-gauss`, `sinc-M`) con conformado de ruido (`LNS15`) hacia una **frecuencia maestra fija de 96 kHz / 32-bit PCM**.
+   * **Nota clave:** CamillaDSP procesa exclusivamente **PCM**; en HQPlayer debe seleccionarse siempre salida **PCM** (nunca moduladores SDM/DSD hacia CamillaDSP).
+2. **¿Qué ocurre si subimos por encima de 96 kHz (ej. 192 kHz)?**
+   * **Reloj único (`samplerate` fijo):** CamillaDSP mantiene un reloj fijo por perfil YAML. Fijar la salida de HQPlayer a `96 kHz` (o `192 kHz`) evita cualquier desajuste entre pistas de distinta resolución.
+   * **Filtros IIR (Crossover, EQ Paramétrico, Dinámica, Tilt EQ):** Funcionan sin limitación acústica a 192 kHz y con curvatura aún más fiel cerca de 20 kHz. En subgraves (< 30 Hz), la baja relación `f0 / fs` queda totalmente protegida gracias al motor interno de 64-bit float.
+   * **Filtros FIR (Convolución de Fase Lineal):** Al duplicar la frecuencia de 96 kHz a 192 kHz se necesita el **doble de taps** para mantener la misma resolución en graves (ej. de 8.192 a 16.384 taps) y el doble de velocidad de cálculo (~4× de consumo de CPU en 6–8 canales). Además, un archivo `.wav` de impulso FIR generado a 96 kHz **no es intercambiable** con 192 kHz.
+   * **Punto dulce de ingeniería:** **96 kHz / 32-bit** ofrece el equilibrio óptimo entre pureza temporal, longitud de filtros FIR multicanal y holgura térmica/CPU (~5–8%) en Raspberry Pi con los 8 canales del Okto DAC8 Pro.
 
-## 5. Guía Rápida de Conexión — Okto DAC8 Pro
-1. Conectar el **Okto DAC8 Pro** por USB a la Raspberry Pi y seleccionar **Pure USB / USB** en el panel del DAC.
-2. Comprobar con `aplay -l` el identificador ALSA (`hw:DAC8PRO,0`).
-3. Verificar en **2. CROSSOVER 3 VIAS** que los canales físicos (Ch 1-2 Tweeters, Ch 3-4 Medios, Ch 5-6 Woofers) tienen sus filtros paso alto/banda/bajo activos antes de quitar el Mute maestro.
+---
+
+## Capítulo 3. Divisores de Frecuencia Activos (Solapa 2: CROSSOVER 3 VIAS)
+* **Por qué el filtrado activo supera al pasivo:** Elimina bobinas y condensadores en serie con los transductores, proporciona amortiguamiento directo del amplificador sobre cada altavoz y permite ajuste independiente de ganancia y retardo temporal.
+* **Topología Linkwitz-Riley (LR24 / LR48 dB/oct):** Dos filtros Butterworth en cascada producen una caída de `-6 dB` en la frecuencia de cruce y **0° de diferencia de fase relativa** entre vías adyacentes, garantizando una respuesta en potencia plana en el eje de escucha.
+* **Alineación Temporal (Delay en ms / mm):** Compensa el desplazamiento físico entre el centro acústico del tweeter, el medio y el woofer (`1 ms ≈ 34,3 cm` a 20 °C).
+
+---
+
+## Capítulo 4. Ecualización IIR vs. Convolución FIR y Calibración de Sala (Solapas 3, 4, 5 y 6)
+* **Filtros IIR (Biquads — Solapa 3):** Mínima latencia, ideales para corregir modos propios de la sala por debajo de la frecuencia de Schroeder (~200–300 Hz) donde el recinto se comporta como fase mínima.
+* **Convolución FIR (Fase Lineal — Solapa 4):** Permite corregir magnitud y fase de forma independiente sin introducir rotación de fase en los cruces.
+* **Medición Acústica REW + UMIK-1 (Solapa 5) y Modos de Sala (Solapa 6):** Barrido logarítmico de 20 Hz a 24 kHz, cálculo de modos axiales (`f = c / 2L`), tiempo de reverberación `RT60` y regla del 38% para el punto de escucha.
+
+---
+
+## Capítulo 5. Control Dinámico y Procesamiento DAW Nativo de Latencia Cero (Solapa 8: DINAMICA PRO)
+1. **Banco A — Dinámica Pro de Estudio:**
+   * **Filtro Subsónico (15–45 Hz):** Protege la excursión mecánica (`Xmax`) de los woofers frente a resonancias infrasónicas.
+   * **Compresor Dinámico:** Control transparente de picos mediante Threshold, Ratio, Attack, Release y Make-up Gain.
+   * **Expansor / Puerta de Ruido (Noise Gate):** Atenúa el ruido de fondo en pasajes silenciosos sin cortes abruptos.
+   * **Loudness Fisiológico (Fletcher-Munson):** Compensa la pérdida de sensibilidad del oído humano en graves y agudos extremos a bajo volumen.
+2. **Banco B — Add-ins DAW Nativos en CamillaDSP (0.0 ms de latencia adicional):**
+   * **Matriz Mid / Side (Escena Estéreo):** Ajusta la relación entre el centro (`Mid = L + R`) y la amplitud lateral (`Side = L - R`) desde `0%` (Mono) hasta `160%` (escena holográfica).
+   * **Color Analógico (Triodo Válvulas vs. Cinta Magnética):** Modelado espectral nativo a 96 kHz sin latencia extra para aportar calidez armónica o pegada en graves.
+   * **Crossfeed Binaural / Auriculares:** Mezcla cruzada filtrada y retardada entre canales L/R para naturalizar escuchas con separación extrema.
+   * **Tilt EQ & Excitador de Aire (12 kHz Pultec):** Inclinación tonal de un solo mando (`-6.0 dB` Cálido a `+6.0 dB` Brillante alrededor de 1 kHz) + realce sedoso de aire en `12 kHz`.
+
+---
+
+## Capítulo 6. Protocolo de Puesta en Marcha Segura con Okto DAC8 Pro (Solapa 9: CONFIG)
+1. Conectar el **Okto DAC8 Pro** por USB a la Raspberry Pi y seleccionar **Pure USB / USB** en el panel frontal del DAC.
+2. Verificar en **9. CONFIG** o mediante `aplay -l` el identificador ALSA (`hw:DAC8PRO,0`).
+3. Confirmar en **2. CROSSOVER 3 VIAS** que los filtros paso alto de los tweeters (`Ch 1–2`) y paso banda de los medios (`Ch 3–4`) están activos antes de subir el volumen maestro desde `-40 dB`.
