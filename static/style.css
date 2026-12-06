@@ -124,7 +124,7 @@ canvas#peqCanvas:active{cursor:grabbing;}
 .roomeq-grid{display:grid;grid-template-columns:320px 1fr;gap:14px;flex:1;}.req-box{background:rgba(0,0,0,0.28);border:1px solid var(--border);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;}.req-lbl{font-size:0.76rem;color:var(--accent);font-weight:bold;}.req-st{font-size:0.7rem;color:var(--muted);}.req-in{background:#161e2e;color:#fff;border:1px solid #334361;padding:5px 7px;border-radius:5px;font-size:0.78rem;width:100%;}
 
 
-.tab-btn{white-space:nowrap;padding:7px 11px !important;font-size:0.78rem !important;}
+.tab-btn{white-space:nowrap;padding:6px 8px !important;font-size:0.73rem !important;}
 .roomeq-grid{grid-template-columns:300px 1fr !important;gap:12px !important;}
 .req-box{padding:6px 9px !important;gap:4px !important;}
 
