@@ -47,18 +47,11 @@ XOVER_FILTERS = get_xover_map(6)
 XOVER_TYPES = ("LinkwitzRiley", "Butterworth")
 XOVER_ORDERS = (2, 4, 6, 8)
 XOVER_DEFAULTS = {
-    0: {"lowpass": {"type": "LinkwitzRileyLowpass", "freq": 300, "order": 4}},
-    1: {"lowpass": {"type": "LinkwitzRileyLowpass", "freq": 300, "order": 4}},
-    2: {
-        "highpass": {"type": "LinkwitzRileyHighpass", "freq": 300, "order": 4},
-        "lowpass": {"type": "LinkwitzRileyLowpass", "freq": 3000, "order": 4},
-    },
-    3: {
-        "highpass": {"type": "LinkwitzRileyHighpass", "freq": 300, "order": 4},
-        "lowpass": {"type": "LinkwitzRileyLowpass", "freq": 3000, "order": 4},
-    },
-    4: {"highpass": {"type": "LinkwitzRileyHighpass", "freq": 3000, "order": 4}},
-    5: {"highpass": {"type": "LinkwitzRileyHighpass", "freq": 3000, "order": 4}},
+    ch: {
+        "highpass": {"type": "LinkwitzRileyHighpass", "freq": 20, "order": 4},
+        "lowpass": {"type": "LinkwitzRileyLowpass", "freq": 20000, "order": 4},
+    }
+    for ch in range(8)
 }
 
 def get_cdsp():
