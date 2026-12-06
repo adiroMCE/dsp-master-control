@@ -76,7 +76,9 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Cálculo y Activación FIR:</strong> Elige <em>Curva Harman</em> y rango <em>25 a 500 Hz</em> (para corregir modos de sala sin alterar el timbre arriba), pulsa <strong>CALCULAR FILTROS FIR</strong> y activa con <strong>ACTIVAR ROOM EQ</strong>."
     ,
       "<strong>💡 Consejo Práctico — Protocolo Room EQ (25–500 Hz):</strong> 1º) Pausa Roon y pon volumen a -20 dB. 2º) Mide Canal L y Canal R con el micro en el punto de escucha. 3º) Limita la corrección a <strong>25–500 Hz</strong> con <em>Max Boost +5 dB</em> y <em>Curva Harman</em> para domar modos de sala sin alterar el timbre natural de los drivers arriba.",
-      "<strong>💡 Consejo Práctico — Si usas REW en PC:</strong> Abre <em>Preferences → API → Start API Server</em> (puerto 4735) y asegúrate de que el firewall de Windows permita conexiones en red local."]
+      "<strong>💡 Consejo Práctico — Si usas REW en PC:</strong> Abre <em>Preferences → API → Start API Server</em> (puerto 4735) y asegúrate de que el firewall de Windows permita conexiones en red local.",
+      "<strong>🎯 Ecualización de Fase Lineal:</strong> Permite subir o bajar frecuencias (graves o agudos) hacia la curva objetivo sin introducir los retrasos temporales ni rotaciones de fase típicos de los ecualizadores convencionales (IIR).",
+      "<strong>🎯 Linealización de Fase + Amplitud:</strong> Corrige los desfases acústicos introducidos por los filtros de los altavoces y la propia sala, mejorando la precisión de los transitorios y la focalización de la imagen estéreo."]
   }
 ];
 

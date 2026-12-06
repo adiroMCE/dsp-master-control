@@ -8,8 +8,7 @@ COEFFS_DIR = "/home/diro/camilladsp/coeffs"
 os.makedirs(COEFFS_DIR, exist_ok=True)
 
 def parse_rew_measurement(raw_text, filename=""):
-    # Si es WAV mono, extraer magnitud FFT
-    freqs, mags = [], []
+    freqs, mags, phases = [], [], []
     for line in raw_text.splitlines():
         line = line.strip()
         if not line or line.startswith(("*", "#", ";", "/")):
@@ -19,20 +18,22 @@ def parse_rew_measurement(raw_text, filename=""):
             try:
                 f = float(parts[0])
                 db = float(parts[1])
+                ph = float(parts[2]) if len(parts) >= 3 else 0.0
                 if 10.0 <= f <= 48000.0 and -120.0 <= db <= 160.0:
                     freqs.append(f)
                     mags.append(db)
+                    phases.append(ph)
             except ValueError:
                 continue
     if len(freqs) < 10:
         raise ValueError("No se encontraron suficientes puntos (Freq SPL) en el archivo REW.")
     arr_f = np.array(freqs, dtype=np.float64)
     arr_m = np.array(mags, dtype=np.float64)
+    arr_p = np.array(phases, dtype=np.float64)
     order = np.argsort(arr_f)
-    arr_f, arr_m = arr_f[order], arr_m[order]
-    # Eliminar frecuencias duplicadas
+    arr_f, arr_m, arr_p = arr_f[order], arr_m[order], arr_p[order]
     uniq_f, idx = np.unique(arr_f, return_index=True)
-    return uniq_f, arr_m[idx]
+    return uniq_f, arr_m[idx], arr_p[idx]
 
 def psychoacoustic_smooth(freqs, db_vals):
     # Suavizado variable: 1/12 octava bajo 300 Hz, transicion suave a 1/3 octava arriba
@@ -66,15 +67,14 @@ def build_target_curve(freqs, target_type, ref_db):
                 t[i] -= 0.75 * np.log2(min(f, 20000.0) / 200.0)
     return t
 
-def synthesize_fir_wav(filepath, grid_f, corr_db, sample_rate=96000, num_taps=8192, min_phase=True):
+def synthesize_fir_wav(filepath, grid_f, corr_db, sample_rate=96000, num_taps=8192, phase_mode="linear", meas_phase_deg=None):
     half = num_taps // 2
     fft_freqs = np.linspace(0.0, sample_rate / 2.0, half + 1)
     interp_db = np.interp(fft_freqs, grid_f, corr_db, left=0.0, right=0.0)
     mag = 10.0 ** (interp_db / 20.0)
+    full_mag = np.concatenate([mag, mag[-2:0:-1]])
 
-    if min_phase:
-        # Fase minima via transformada de Hilbert del log-espectro (cero pre-ringing)
-        full_mag = np.concatenate([mag, mag[-2:0:-1]])
+    if phase_mode == "min":
         log_mag = np.log(np.maximum(full_mag, 1e-6))
         phase = -np.imag(hilbert(log_mag))
         spec = full_mag * np.exp(1j * phase)
@@ -83,12 +83,19 @@ def synthesize_fir_wav(filepath, grid_f, corr_db, sample_rate=96000, num_taps=81
         fade = num_taps // 4
         win[-fade:] = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade)))
         ir = ir * win
+    elif phase_mode == "excess" and meas_phase_deg is not None:
+        # Linealizacion de fase en exceso + amplitud (invierte desfases de filtros/sala)
+        unwrapped_rad = np.unwrap(np.deg2rad(meas_phase_deg))
+        interp_ph = np.interp(fft_freqs, grid_f, unwrapped_rad, left=0.0, right=0.0)
+        # Suavizado ligero de fase inversa limitado a banda media-alta (>80 Hz) para evitar pre-ringing en subgrave
+        weight = np.clip((fft_freqs - 80.0) / 180.0, 0.0, 1.0) * np.clip((16000.0 - fft_freqs) / 4000.0, 0.0, 1.0)
+        inv_ph = -interp_ph * weight
+        half_spec = mag * np.exp(1j * inv_ph)
+        full_spec = np.concatenate([half_spec, np.conj(half_spec[-2:0:-1])])
+        ir = np.fft.fftshift(np.real(np.fft.ifft(full_spec))) * np.blackman(num_taps)
     else:
-        # Fase lineal simetrica
-        full_mag = np.concatenate([mag, mag[-2:0:-1]])
-        ir = np.real(np.fft.ifft(full_mag))
-        ir = np.fft.fftshift(ir)
-        ir = ir * np.blackman(num_taps)
+        # Ecualizacion de Fase Lineal pura (sin retrasos temporales ni rotacion de fase)
+        ir = np.fft.fftshift(np.real(np.fft.ifft(full_mag))) * np.blackman(num_taps)
 
     peak = float(np.max(np.abs(ir)))
     if peak > 0.92:
@@ -129,7 +136,7 @@ def compute_room_eq():
         max_cut = max(3.0, min(24.0, float(data.get("max_cut", 14.0))))
         f_min = max(20.0, min(500.0, float(data.get("f_min", 25.0))))
         f_max = max(200.0, min(20000.0, float(data.get("f_max", 500.0))))
-        min_phase = str(data.get("phase", "min")).lower() != "linear"
+        phase_mode = str(data.get("phase", "linear")).lower()
         taps = int(data.get("taps", 8192))
         if taps not in (4096, 8192, 16384):
             taps = 8192
@@ -138,7 +145,8 @@ def compute_room_eq():
         results = {}
 
         for ch_key, raw_txt in (("L", text_l), ("R", text_r)):
-            f_raw, m_raw = parse_rew_measurement(raw_txt)
+            f_raw, m_raw, p_raw = parse_rew_measurement(raw_txt)
+            p_interp = np.interp(grid_f, f_raw, np.unwrap(np.deg2rad(p_raw)))
             m_interp = np.interp(grid_f, f_raw, m_raw)
             m_smooth = psychoacoustic_smooth(grid_f, m_interp)
 
@@ -164,7 +172,7 @@ def compute_room_eq():
             predicted = (m_smooth - ref_db) + corr
 
             wav_name = f"room_eq_{ch_key}.wav"
-            synthesize_fir_wav(os.path.join(COEFFS_DIR, wav_name), grid_f, corr_safe, 96000, taps, min_phase)
+            synthesize_fir_wav(os.path.join(COEFFS_DIR, wav_name), grid_f, corr_safe, 96000, taps, phase_mode, np.rad2deg(p_interp))
 
             results[ch_key] = {
                 "measured": np.round(m_smooth - ref_db, 2).tolist(),
@@ -266,7 +274,11 @@ def rew_import_measurement():
             step = float(fr.get("freqStep", 1.0))
             freqs = start_f + np.arange(len(mags)) * step
 
-        lines = [f"{f:.2f} {m:.3f}" for f, m in zip(freqs, mags) if 15.0 <= f <= 24000.0]
+        ph_b64 = fr.get("phase", "")
+        phases = np.frombuffer(base64.b64decode(ph_b64), dtype=">f4").astype(np.float64) if ph_b64 else np.zeros_like(mags)
+        if len(phases) != len(mags):
+            phases = np.zeros_like(mags)
+        lines = [f"{f:.2f} {m:.3f} {p:.2f}" for f, m, p in zip(freqs, mags, phases) if 15.0 <= f <= 24000.0]
         return jsonify({"ok": True, "text": "\n".join(lines), "points": len(lines)}), 200
     except Exception as exc:
         return jsonify({"ok": False, "error": f"Error importando desde REW: {exc}"}), 200
@@ -336,8 +348,10 @@ def measure_with_usb_mic():
 
         spec = np.abs(np.fft.rfft(ir_win, 32768))
         freqs = np.fft.rfftfreq(32768, 1.0 / sr)
-        mags_db = 20.0 * np.log10(np.maximum(spec, 1e-8))
-        lines = [f"{f:.2f} {m:.3f}" for f, m in zip(freqs, mags_db) if 20.0 <= f <= 20000.0]
+        raw_c = np.fft.rfft(ir_win, 32768)
+        mags_db = 20.0 * np.log10(np.maximum(np.abs(raw_c), 1e-8))
+        ph_deg = np.rad2deg(np.angle(raw_c))
+        lines = [f"{f:.2f} {m:.3f} {p:.2f}" for f, m, p in zip(freqs, mags_db, ph_deg) if 20.0 <= f <= 20000.0]
 
         return jsonify({"ok": True, "text": "\n".join(lines), "points": len(lines)}), 200
     except Exception as exc:
