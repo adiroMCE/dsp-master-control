@@ -215,3 +215,130 @@ def apply_room_eq():
             c.disconnect()
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 200
+
+import subprocess, base64, tempfile, urllib.request, json as _json
+
+@room_bp.route("/api/room_eq/rew/list", methods=("POST",))
+def rew_list_measurements():
+    try:
+        data = request.get_json(silent=True) or {}
+        host = str(data.get("host", "")).strip() or "192.168.1.10"
+        if not host.startswith("http"):
+            host = f"http://{host}:4735"
+        req = urllib.request.Request(f"{host}/measurements", headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=3.5) as resp:
+            raw = _json.loads(resp.read().decode("utf-8"))
+        items = []
+        if isinstance(raw, dict):
+            for k, v in raw.items():
+                title = v.get("title", f"Medicion {k}") if isinstance(v, dict) else str(v)
+                items.append({"id": str(k), "title": title})
+        elif isinstance(raw, list):
+            for idx, v in enumerate(raw):
+                mid = str(v.get("id", idx + 1)) if isinstance(v, dict) else str(idx + 1)
+                title = v.get("title", f"Medicion {mid}") if isinstance(v, dict) else str(v)
+                items.append({"id": mid, "title": title})
+        return jsonify({"ok": True, "host": host, "measurements": items}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": f"No conecta con REW API ({exc}). Activa Preferences -> API -> Start en REW."}), 200
+
+@room_bp.route("/api/room_eq/rew/import", methods=("POST",))
+def rew_import_measurement():
+    try:
+        data = request.get_json(silent=True) or {}
+        host = str(data.get("host", "")).strip()
+        if not host.startswith("http"):
+            host = f"http://{host}:4735"
+        mid = str(data.get("id", "1")).strip()
+        req = urllib.request.Request(f"{host}/measurements/{mid}/frequency-response", headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            fr = _json.loads(resp.read().decode("utf-8"))
+
+        # REW devuelve magnitude en Base64 (big-endian float32) + startFreq + ppo (points per octave)
+        mag_b64 = fr.get("magnitude", "")
+        raw_bytes = base64.b64decode(mag_b64)
+        mags = np.frombuffer(raw_bytes, dtype=">f4").astype(np.float64)
+        start_f = float(fr.get("startFreq", 20.0))
+        ppo = float(fr.get("ppo", 48.0))
+        if ppo > 0:
+            freqs = start_f * (2.0 ** (np.arange(len(mags)) / ppo))
+        else:
+            step = float(fr.get("freqStep", 1.0))
+            freqs = start_f + np.arange(len(mags)) * step
+
+        lines = [f"{f:.2f} {m:.3f}" for f, m in zip(freqs, mags) if 15.0 <= f <= 24000.0]
+        return jsonify({"ok": True, "text": "\n".join(lines), "points": len(lines)}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": f"Error importando desde REW: {exc}"}), 200
+
+@room_bp.route("/api/room_eq/devices", methods=("GET",))
+def list_usb_mics():
+    try:
+        out = subprocess.check_output(["arecord", "-l"], text=True, stderr=subprocess.STDOUT)
+        mics = []
+        for line in out.splitlines():
+            m = re.match(r"^card\s+(\d+):\s+([^\[]+)\[([^\]]+)\],\s+device\s+(\d+):", line.strip())
+            if m and "loopback" not in m.group(2).lower():
+                mics.append({"device": f"plughw:{m.group(1)},{m.group(4)}", "name": f"{m.group(3).strip()} (card {m.group(1)})"})
+        return jsonify({"ok": True, "mics": mics}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc), "mics": []}), 200
+
+@room_bp.route("/api/room_eq/measure_usb", methods=("POST",))
+def measure_with_usb_mic():
+    try:
+        data = request.get_json(silent=True) or {}
+        mic_dev = str(data.get("mic", "")).strip()
+        side = str(data.get("side", "L")).upper()
+        if not mic_dev:
+            return jsonify({"ok": False, "error": "Conecta un microfono USB (ej. UMIK-1) a la Raspberry Pi y pulsa Refrescar."}), 200
+
+        sr = 48000
+        dur = 4.0
+        n = int(sr * dur)
+        t = np.linspace(0, dur, n, endpoint=False)
+        f1, f2 = 20.0, 20000.0
+        K = dur * f1 / np.log(f2 / f1)
+        L_const = dur / np.log(f2 / f1)
+        sweep = 0.35 * np.sin(2.0 * np.pi * K * (np.exp(t / L_const) - 1.0))
+        fade = np.ones(n)
+        fade[:480] = np.linspace(0, 1, 480)
+        fade[-480:] = np.linspace(1, 0, 480)
+        sweep = (sweep * fade).astype(np.float32)
+
+        # Filtro inverso de Farina para deconvolucion exacta
+        inv_filter = sweep[::-1] * np.exp(-t / L_const)
+
+        stereo = np.zeros((n, 2), dtype=np.float32)
+        stereo[:, 0 if side == "L" else 1] = sweep
+        pcm_out = (stereo * 32767.0).astype(np.int16)
+
+        with tempfile.TemporaryDirectory() as tmpd:
+            wav_play = os.path.join(tmpd, "sweep.wav")
+            wav_rec = os.path.join(tmpd, "rec.wav")
+            with wave.open(wav_play, "wb") as wf:
+                wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(sr); wf.writeframes(pcm_out.tobytes())
+
+            rec_proc = subprocess.Popen(["arecord", "-D", mic_dev, "-f", "S16_LE", "-r", str(sr), "-c", "1", "-d", "5", wav_rec], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["aplay", "-D", "plughw:Loopback,0,0", wav_play], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
+            rec_proc.wait(timeout=8)
+
+            with wave.open(wav_rec, "rb") as rf:
+                rec_raw = np.frombuffer(rf.readframes(rf.getnframes()), dtype=np.int16).astype(np.float64) / 32768.0
+
+        # Deconvolucion FFT -> Respuesta impulsional -> Respuesta en frecuencia
+        fft_len = 1 << int(np.ceil(np.log2(len(rec_raw) + len(inv_filter))))
+        ir = np.real(np.fft.ifft(np.fft.rfft(rec_raw, fft_len) * np.fft.rfft(inv_filter, fft_len), fft_len))
+        peak_idx = int(np.argmax(np.abs(ir)))
+        start_w = max(0, peak_idx - 128)
+        end_w = min(len(ir), start_w + 16384)
+        ir_win = ir[start_w:end_w]
+
+        spec = np.abs(np.fft.rfft(ir_win, 32768))
+        freqs = np.fft.rfftfreq(32768, 1.0 / sr)
+        mags_db = 20.0 * np.log10(np.maximum(spec, 1e-8))
+        lines = [f"{f:.2f} {m:.3f}" for f, m in zip(freqs, mags_db) if 20.0 <= f <= 20000.0]
+
+        return jsonify({"ok": True, "text": "\n".join(lines), "points": len(lines)}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": f"Fallo en medicion USB: {exc}"}), 200

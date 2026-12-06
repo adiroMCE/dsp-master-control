@@ -1457,3 +1457,77 @@ function drawRoomEqChart() {
   plotLine(chD.correction, "#38bdf8", 1.8);
   plotLine(chD.predicted, "#ffffff", 2.5);
 }
+
+
+async function connectRewApi() {
+  const hostInput = document.getElementById("rew-api-host");
+  const msg = document.getElementById("roomeq-msg");
+  const host = (hostInput.value || localStorage.getItem("rewApiHost") || "").trim();
+  if (!host) { msg.innerText = "Escribe la IP de tu PC con REW abierto."; return; }
+  localStorage.setItem("rewApiHost", host);
+  msg.innerText = "Conectando con REW API...";
+  const r = await fetch("/api/room_eq/rew/list", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({host})});
+  const d = await r.json();
+  const sel = document.getElementById("rew-meas-select");
+  if (d.ok && sel) {
+    sel.innerHTML = d.measurements.length
+      ? d.measurements.map(m => `<option value="${m.id}">${m.id}: ${m.title}</option>`).join("")
+      : `<option value="">Sin mediciones abiertas en REW</option>`;
+    msg.innerText = `✓ Conectado a REW (${d.measurements.length} mediciones)`;
+  } else {
+    msg.innerText = d.error || "No se pudo conectar con REW";
+  }
+}
+
+async function importFromRewApi(side) {
+  const host = (document.getElementById("rew-api-host").value || localStorage.getItem("rewApiHost") || "").trim();
+  const id = document.getElementById("rew-meas-select").value;
+  const msg = document.getElementById("roomeq-msg");
+  if (!host || !id) { msg.innerText = "Conecta primero con REW y elige una medicion."; return; }
+  msg.innerText = `Importando medicion #${id} hacia Canal ${side}...`;
+  const r = await fetch("/api/room_eq/rew/import", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({host, id})});
+  const d = await r.json();
+  if (d.ok) {
+    if (side === "L") { rewTextL = d.text; document.getElementById("rew-status-l").innerText = `L: REW #${id} (${d.points} pts)`; }
+    else { rewTextR = d.text; document.getElementById("rew-status-r").innerText = `R: REW #${id} (${d.points} pts)`; }
+    msg.innerText = `✓ Medicion #${id} cargada en Canal ${side}`;
+  } else {
+    msg.innerText = d.error || "Error importando desde REW";
+  }
+}
+
+async function refreshUsbMics() {
+  const sel = document.getElementById("usb-mic-select");
+  const savedHost = localStorage.getItem("rewApiHost");
+  const hostIn = document.getElementById("rew-api-host");
+  if (savedHost && hostIn && !hostIn.value) hostIn.value = savedHost;
+  if (!sel) return;
+  try {
+    const r = await fetch("/api/room_eq/devices"), d = await r.json();
+    sel.innerHTML = (d.ok && d.mics.length)
+      ? d.mics.map(m => `<option value="${m.device}">${m.name}</option>`).join("")
+      : `<option value="">Ningun micro USB detectado</option>`;
+  } catch (e) {}
+}
+
+async function measureWithUsb(side) {
+  const mic = document.getElementById("usb-mic-select").value;
+  const msg = document.getElementById("roomeq-msg");
+  const btn = document.getElementById(side === "L" ? "btn-meas-l" : "btn-meas-r");
+  if (!mic) { msg.innerText = "Conecta un microfono USB (UMIK-1) a la Pi y pulsa ↻"; return; }
+  if (btn) btn.classList.add("on");
+  msg.innerText = `Midiendo Sala Canal ${side} (barrido 20Hz-20kHz, 4s)...`;
+  try {
+    const r = await fetch("/api/room_eq/measure_usb", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({mic, side})});
+    const d = await r.json();
+    if (d.ok) {
+      if (side === "L") { rewTextL = d.text; document.getElementById("rew-status-l").innerText = `L: Micro USB (${d.points} pts)`; }
+      else { rewTextR = d.text; document.getElementById("rew-status-r").innerText = `R: Micro USB (${d.points} pts)`; }
+      msg.innerText = `✓ Barrido Canal ${side} completado (${d.points} puntos FFT)`;
+    } else {
+      msg.innerText = d.error || "Error en medicion USB";
+    }
+  } finally {
+    if (btn) btn.classList.remove("on");
+  }
+}
