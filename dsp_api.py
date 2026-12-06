@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 from camilladsp import CamillaClient
 from werkzeug.utils import secure_filename
 import math
@@ -617,3 +617,7 @@ def system_topology():
             c.disconnect()
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 200
+
+@dsp_bp.route("/api/download_manual")
+def download_manual():
+    return send_file("/home/diro/camilladsp/webapp/MANUAL_TECNICO_ACUSTICO.md", as_attachment=True)

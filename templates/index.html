@@ -252,7 +252,7 @@
       <!-- Columna Izquierda: Manual de Referencia por Capitulos -->
       <div class="card" style="justify-content:space-between;">
         <div>
-          <h2 style="margin-bottom:8px;">Manual de Referencia del Sistema (Por Capítulos)</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h2 style="margin:0;">Manual de Referencia (Por Capítulos)</h2><a href="/api/download_manual" class="tab-btn active" style="text-decoration:none;padding:5px 10px !important;">⬇ Descargar Guía (.md)</a></div>
           <div style="display:grid;grid-template-columns:165px 1fr;gap:10px;align-items:start;">
             <div id="manual-toc" style="display:flex;flex-direction:column;gap:5px;"></div>
             <div id="manual-chapter-view" style="background:rgba(0,0,0,0.28);border:1px solid var(--border);border-radius:8px;padding:10px;max-height:430px;overflow-y:auto;"></div>
@@ -442,6 +442,6 @@
 </div>
 <script src="/static/help_manual.js"></script>
 <script src="/static/app.js"></script>
-</body>
+<div id="dspTooltip"></div></body>
 </html>
 

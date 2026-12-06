@@ -160,3 +160,54 @@ function openActiveTabHelp() {
   const chapId = (activeSec && map[activeSec.id]) ? map[activeSec.id] : "escucha";
   openSectionHelp(chapId);
 }
+
+
+const DSP_TOOLTIPS = {
+  "themeBtn": "Alterna entre barras LED modernas y los vúmetros analógicos iluminados estilo Luxman.",
+  "globalHelpBtn": "Abre la guía visual ilustrada y consejos prácticos de la pestaña activa.",
+  "vusens-0": "Escala real 0 dBFS: ideal para grabaciones con nivel alto.",
+  "vusens-12": "Añade +12 dB de sensibilidad visual a las agujas Luxman.",
+  "vusens-20": "Añade +20 dB de sensibilidad para escucha suave nocturna.",
+  "vusens-auto": "Ajusta dinámicamente la ganancia visual para mantener las agujas en la zona óptima (-7 a -1 dB).",
+  "studio-auto-apply": "Envía cada cambio de ecualización a CamillaDSP en vivo al soltar el control.",
+  "btn-eqmode-peq": "Editor paramétrico libre: arrastra nodos y usa la rueda del ratón para cambiar Q.",
+  "btn-eqmode-geq": "Consola clásica de 30 faders ISO (1/3 octava, 25 Hz a 20 kHz) alineados bajo el RTA.",
+  "xover3-link-lr": "Aplica el cambio de frecuencia al canal Izquierdo y Derecho de esa vía simultáneamente.",
+  "req-target": "Curva acústica objetivo: Harman (+3.5 dB sub / -1.8 dB agudos) es la más natural en sala.",
+  "req-phase": "Fase Lineal evita retrasos temporales; Fase+Amplitud corrige también desfases de filtros/sala.",
+  "mp-src-dsp": "Analiza la señal digital interna procedente de Roon / CamillaDSP.",
+  "mp-src-mic": "Activa el micrófono USB (UMIK-1) para analizar la acústica real de la sala en tiempo real.",
+  "dyn-sub-freq": "Frecuencia de corte pasa-alto (15–45 Hz) para proteger los woofers de excursiones infrasónicas.",
+  "dyn-comp-thr": "Umbral en dBFS a partir del cual el compresor empieza a reducir los picos dinámicos.",
+  "dyn-comp-rat": "Relación de compresión (ej. 2.5:1 reduce cada 2.5 dB que pasen del umbral a solo 1 dB).",
+  "dyn-comp-clip": "Limitador suave final a 0 dBFS para evitar saturación digital en picos extremos.",
+  "dyn-gate-thr": "Nivel por debajo del cual el expansor atenúa el ruido de fondo en pasajes silenciosos.",
+  "dyn-loud-ref": "Compensación Fletcher-Munson: realza graves y agudos al escuchar a bajo volumen.",
+  "topo-btn-2": "Configura CamillaDSP y toda la interfaz para cajas activas de 2 vías (4 canales DAC8x).",
+  "topo-btn-3": "Configura CamillaDSP y toda la interfaz para sistema activo de 3 vías (6 canales DAC8x).",
+  "topo-btn-4": "Configura CamillaDSP y toda la interfaz para sistema activo de 4 vías con Subgrave (8 canales DAC8x)."
+};
+
+document.addEventListener("mouseover", e => {
+  const tipBox = document.getElementById("dspTooltip");
+  if (!tipBox) return;
+  const el = e.target.closest("[id],[data-tip]");
+  if (!el) { tipBox.style.display = "none"; return; }
+  const txt = el.getAttribute("data-tip") || DSP_TOOLTIPS[el.id];
+  if (!txt) { tipBox.style.display = "none"; return; }
+  tipBox.innerText = txt;
+  tipBox.style.display = "block";
+});
+document.addEventListener("mousemove", e => {
+  const tipBox = document.getElementById("dspTooltip");
+  if (tipBox && tipBox.style.display === "block") {
+    tipBox.style.left = Math.min(window.innerWidth - 310, e.clientX + 14) + "px";
+    tipBox.style.top = Math.min(window.innerHeight - 80, e.clientY + 14) + "px";
+  }
+});
+document.addEventListener("mouseout", e => {
+  if (!e.relatedTarget) {
+    const tipBox = document.getElementById("dspTooltip");
+    if (tipBox) tipBox.style.display = "none";
+  }
+});

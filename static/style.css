@@ -145,3 +145,5 @@ canvas#peqCanvas:active{cursor:grabbing;}
 .dyn4-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;flex:1;}.dyn-row{display:grid;grid-template-columns:82px 1fr 58px;gap:6px;align-items:center;margin-bottom:7px;font-size:0.74rem;color:#cbd5e1;}.dyn-row input[type=range]{width:100%;accent-color:var(--accent);}.dyn-row span{text-align:right;font-family:monospace;color:var(--accent);font-size:0.72rem;}
 
 .dyn2x2-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;}.dyn-split{display:grid;grid-template-columns:1.05fr 1fr;gap:12px;align-items:center;margin-top:6px;}
+
+#dspTooltip{position:fixed;display:none;z-index:999;max-width:290px;background:rgba(11,16,27,0.96);color:#f8fafc;border:1px solid var(--accent);border-radius:7px;padding:7px 10px;font-size:0.75rem;line-height:1.38;box-shadow:0 8px 24px rgba(0,0,0,0.8);pointer-events:none;}
