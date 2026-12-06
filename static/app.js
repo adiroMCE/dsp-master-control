@@ -723,7 +723,7 @@ async function updateAll() {
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
-      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms); if(typeof updateMonPro==='function') updateMonPro(d.pb_rms, d.cap_rms); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
+      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms); if(typeof updateMonPro==='function' && monProSource==='dsp') updateMonPro(d.pb_rms, d.cap_rms); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
@@ -1757,4 +1757,88 @@ function drawMonProMain() {
     ctx.fillStyle = "#38bdf8"; ctx.fillText("━ Pico Instantáneo (dBFS)", 52, 16);
     ctx.fillStyle = "#4ade80"; ctx.fillText("━ Nivel RMS Medio (dBFS)", 230, 16);
   }
+}
+
+
+let monProSource = "dsp";
+let liveMicTimer = null;
+
+function setMonProSource(src) {
+  monProSource = src;
+  const bDsp = document.getElementById("mp-src-dsp");
+  const bMic = document.getElementById("mp-src-mic");
+  if (bDsp) bDsp.classList.toggle("on", src === "dsp");
+  if (bMic) bMic.classList.toggle("on", src === "mic");
+
+  if (src === "mic") {
+    startLiveMicLoop();
+  } else if (liveMicTimer) {
+    clearTimeout(liveMicTimer);
+    liveMicTimer = null;
+  }
+}
+
+async function startLiveMicLoop() {
+  if (monProSource !== "mic") return;
+  const cvMain = document.getElementById("monProMainCanvas");
+  if (cvMain && cvMain.offsetParent) {
+    let mic = (document.getElementById("usb-mic-select") || {}).value || "";
+    if (!mic) {
+      try {
+        const rD = await fetch("/api/room_eq/devices"), dD = await rD.json();
+        if (dD.ok && dD.mics.length) mic = dD.mics[0].device;
+      } catch (e) {}
+    }
+    const tel = document.getElementById("monpro-telemetry");
+    if (!mic) {
+      if (tel) tel.innerText = "Conecta un micrófono USB (UMIK-1) a la Raspberry Pi";
+    } else {
+      try {
+        const r = await fetch("/api/room_eq/live_rta", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({mic})
+        });
+        const d = await r.json();
+        if (d.ok && Array.isArray(d.bands)) {
+          for (let i = 0; i < 30; i++) {
+            const val = d.bands[i] || 0;
+            studioRtaLevels[i] = val > studioRtaLevels[i] ? val : studioRtaLevels[i] * 0.7 + val * 0.3;
+            studioRtaPeaks[i] = studioRtaLevels[i] > studioRtaPeaks[i] ? studioRtaLevels[i] : Math.max(0.5, studioRtaPeaks[i] - 0.15);
+          }
+          specHistory.unshift([...studioRtaLevels]);
+          if (specHistory.length > 65) specHistory.pop();
+
+          const crest = Math.max(0, d.peak_db - d.rms_db);
+          dynHistory.push({rms: d.rms_db, peak: d.peak_db});
+          if (dynHistory.length > 140) dynHistory.shift();
+
+          if (tel) tel.innerText = `[MIC USB] Crest: ${crest.toFixed(1)} dB | Peak: ${d.peak_db.toFixed(1)} dBFS | RMS: ${d.rms_db.toFixed(1)} dBFS`;
+          renderMonProCanvases();
+        }
+      } catch (e) {}
+    }
+  }
+  if (monProSource === "mic") {
+    liveMicTimer = setTimeout(startLiveMicLoop, 180);
+  }
+}
+
+function renderMonProCanvases() {
+  const cvRta = document.getElementById("monProRtaCanvas");
+  if (cvRta) {
+    const ctx = cvRta.getContext("2d"), W = cvRta.width, H = cvRta.height;
+    ctx.clearRect(0, 0, W, H); ctx.font = "10px monospace"; ctx.textAlign = "center";
+    const colW = (W - 60) / isoFreqs31.length;
+    isoFreqs31.forEach((f, idx) => {
+      const x = studioFreqToX(f, W);
+      ctx.fillStyle = "#7c8ba3"; ctx.fillText(f >= 1000 ? (f/1000)+"K" : String(f), x, 12);
+      const bw = Math.max(8, colW - 4), sH = (H - 24) / 14;
+      for (let s = 0; s < 14; s++) {
+        const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
+        ctx.fillStyle = act ? (s > 11 ? "#38bdf8" : "#2dd4bf") : "rgba(30,48,68,0.45)";
+        ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(2, sH - 2));
+      }
+    });
+  }
+  drawMonProMain();
 }

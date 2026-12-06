@@ -143,6 +143,11 @@
           <button class="tab-btn" id="mp-mode-spec" onclick="setMonProMode('spec')">2. Espectrograma / Cascada</button>
           <button class="tab-btn" id="mp-mode-dyn" onclick="setMonProMode('dyn')">3. Dinamica (Pico vs RMS)</button>
         </div>
+        <div style="display:flex;align-items:center;gap:6px;background:rgba(0,0,0,0.3);padding:3px 8px;border-radius:6px;border:1px solid var(--border);">
+          <span style="font-size:0.72rem;color:var(--muted);">Fuente:</span>
+          <button class="s-btn on" id="mp-src-dsp" style="width:auto;padding:3px 8px;" onclick="setMonProSource('dsp')">DSP Interno</button>
+          <button class="s-btn" id="mp-src-mic" style="width:auto;padding:3px 8px;" onclick="setMonProSource('mic')">Micrófono USB</button>
+        </div>
         <span id="monpro-telemetry" style="font-size:0.78rem;color:var(--accent);font-family:monospace;">Crest Factor: -- dB | Peak: -60.0 dBFS</span>
       </div>
       <div class="rtaeq-box" style="flex:1;display:flex;align-items:center;">

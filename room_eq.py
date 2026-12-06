@@ -427,3 +427,52 @@ def measure_channel_delays():
             try: c.disconnect()
             except: pass
         return jsonify({"ok": False, "error": f"Error midiendo retardos: {exc}"}), 200
+
+ISO_30_BANDS = np.array([
+    25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630,
+    800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000
+], dtype=np.float64)
+
+@room_bp.route("/api/room_eq/live_rta", methods=("POST",))
+def live_usb_rta():
+    try:
+        data = request.get_json(silent=True) or {}
+        mic_dev = str(data.get("mic", "")).strip()
+        if not mic_dev:
+            return jsonify({"ok": False, "error": "No hay microfono USB seleccionado"}), 200
+
+        sr = 48000
+        n_samples = 4096  # ~85 ms de captura rapida
+        cmd = ["arecord", "-D", mic_dev, "-f", "S16_LE", "-r", str(sr), "-c", "1", "-t", "raw", "-s", str(n_samples)]
+        raw_bytes = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=2.0)
+        samples = np.frombuffer(raw_bytes, dtype=np.int16).astype(np.float64) / 32768.0
+        if len(samples) < 512:
+            return jsonify({"ok": False, "error": "Lectura insuficiente del micro"}), 200
+
+        rms_val = float(np.sqrt(np.mean(samples ** 2)))
+        peak_val = float(np.max(np.abs(samples)))
+        rms_db = max(-90.0, 20.0 * np.log10(max(rms_val, 1e-5)))
+        peak_db = max(-90.0, 20.0 * np.log10(max(peak_val, 1e-5)))
+
+        win = np.hanning(len(samples))
+        spec = np.abs(np.fft.rfft(samples * win)) / (len(samples) * 0.25)
+        freqs = np.fft.rfftfreq(len(samples), 1.0 / sr)
+
+        levels_14 = []
+        for fc in ISO_30_BANDS:
+            f_lo, f_hi = fc / (2.0 ** (1.0 / 6.0)), fc * (2.0 ** (1.0 / 6.0))
+            mask = (freqs >= f_lo) & (freqs <= f_hi)
+            band_energy = float(np.sqrt(np.sum(spec[mask] ** 2))) if np.any(mask) else 1e-6
+            band_db = 20.0 * np.log10(max(band_energy, 1e-6))
+            # Escala visual 0..14 segmentos (-75 dBFS a -15 dBFS)
+            seg = float(np.clip((band_db + 75.0) / 60.0 * 14.0, 0.0, 14.0))
+            levels_14.append(round(seg, 2))
+
+        return jsonify({
+            "ok": True,
+            "bands": levels_14,
+            "rms_db": round(rms_db, 1),
+            "peak_db": round(peak_db, 1)
+        }), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 200
