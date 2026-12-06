@@ -712,3 +712,21 @@ def api_fx_rack_state():
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
+
+
+@dsp_bp.route("/api/manual_tecnico", methods=["GET"])
+def api_manual_tecnico():
+    from flask import Response, send_file
+    mp = Path("/home/diro/camilladsp/webapp/MANUAL_TECNICO_ACUSTICO.md")
+    if not mp.exists():
+        return jsonify({"ok": False, "error": "Manual no encontrado"}), 404
+    if request.args.get("download") == "1":
+        return send_file(mp, as_attachment=True, download_name="MANUAL_TECNICO_ACUSTICO.md")
+    txt = mp.read_text(encoding="utf-8")
+    html = f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Manual Técnico Acústico & DSP</title>
+    <style>body{{background:#0b101b;color:#e2e8f0;font-family:system-ui,sans-serif;max-width:900px;margin:30px auto;padding:0 20px;line-height:1.6}}
+    h1,h2{{color:#38bdf8;border-bottom:1px solid #1e293b;padding-bottom:6px}} code{{background:#1e293b;padding:2px 6px;border-radius:4px;color:#4ade80}}
+    .bar{{display:flex;gap:12px;margin-bottom:20px}} a.btn{{background:#0284c7;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:600}}</style></head>
+    <body><div class="bar"><a class="btn" href="/api/manual_tecnico?download=1">⬇ Descargar MANUAL_TECNICO_ACUSTICO.md</a></div>
+    <pre style="white-space:pre-wrap;font-family:inherit;">{txt}</pre></body></html>"""
+    return Response(html, mimetype="text/html")

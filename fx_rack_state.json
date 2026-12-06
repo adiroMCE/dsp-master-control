@@ -1,0 +1,22 @@
+{
+  "ms": {
+    "on": false,
+    "width": 100.0,
+    "mid_gain": 0.0,
+    "side_gain": 0.0
+  },
+  "color": {
+    "on": true,
+    "mode": "tube",
+    "drive": 35.0
+  },
+  "crossfeed": {
+    "on": false,
+    "amount": 25.0
+  },
+  "tilt": {
+    "on": false,
+    "slope": 0.0,
+    "air": 0.0
+  }
+}
