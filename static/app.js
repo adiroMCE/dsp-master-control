@@ -2267,14 +2267,40 @@ function toggleLv2Series() {
   controlLv2Host(lv2SeriesOn ? "bypass_on" : "bypass_off");
 }
 
+async function loadLv2WebControls(uri) {
+  const box = document.getElementById("lv2-web-params");
+  if (!box || !uri) return;
+  box.style.display = "block";
+  box.innerHTML = `<span style="font-size:11px;color:#94a3b8;">Leyendo parámetros LV2...</span>`;
+  try {
+    const r = await fetch("/api/fx_rack/lv2_controls?uri=" + encodeURIComponent(uri)), d = await r.json();
+    if (!d.ok || !d.controls || !d.controls.length) {
+      box.innerHTML = `<span style="font-size:11px;color:#94a3b8;">Este plugin es solo visualizador o no expone controles ajustables.</span>`;
+      return;
+    }
+    box.innerHTML = `<div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:6px;">PARÁMETROS DEL PLUGIN (${d.controls.length})</div>` +
+      d.controls.map(c => {
+        const step = c.is_int ? 1 : ((c.max - c.min) / 200).toFixed(4);
+        return `<div style="display:grid;grid-template-columns:135px 1fr 56px;gap:6px;align-items:center;margin-bottom:4px;font-size:11px;">
+          <span title="${c.symbol}" style="color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.name}</span>
+          <input type="range" min="${c.min}" max="${c.max}" step="${step}" value="${c.default}" oninput="this.nextElementSibling.innerText=Number(this.value).toFixed(${c.is_int?0:2})">
+          <span style="color:#4ade80;font-family:monospace;text-align:right;">${Number(c.default).toFixed(c.is_int?0:2)}</span>
+        </div>`;
+      }).join("");
+  } catch (e) {
+    box.innerHTML = `<span style="font-size:11px;color:#f87171;">No se pudieron leer los controles.</span>`;
+  }
+}
+
 async function controlLv2Host(action) {
   const st = document.getElementById("lv2-host-status");
   const btnS = document.getElementById("btn-lv2-series");
   const uri = document.getElementById("lv2-plugin-select")?.value || "";
-  if (st) st.innerText = action === "start" ? "Cableando serie Roon->LV2->DSP..." : "Actualizando...";
+  const ui_mode = document.getElementById("lv2-ui-mode")?.value || "web";
+  if (st) st.innerText = action === "start" ? "Cargando plugin LV2..." : "Actualizando...";
   const opts = action === "status"
     ? {method: "GET"}
-    : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action, uri})};
+    : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action, uri, ui_mode})};
   try {
     const r = await fetch("/api/fx_rack/lv2_host", opts), d = await r.json();
     if (d.ok) {
@@ -2282,6 +2308,17 @@ async function controlLv2Host(action) {
       if (btnS) {
         btnS.classList.toggle("on", lv2SeriesOn);
         btnS.innerText = lv2SeriesOn ? "ACTIVO" : "BYPASS";
+      }
+      if (action === "start") {
+        if (ui_mode === "web") loadLv2WebControls(uri);
+        else {
+          const box = document.getElementById("lv2-web-params");
+          if (box) box.style.display = "none";
+          openLv2GuiWindow();
+        }
+      } else if (action === "stop") {
+        const box = document.getElementById("lv2-web-params");
+        if (box) box.style.display = "none";
       }
     }
     if (st) {
