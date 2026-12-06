@@ -188,7 +188,7 @@
             <div class="dyn-row"><label>Corte HPF (Hz)</label><input type="range" id="dyn-sub-freq" min="15" max="45" step="1" value="22" oninput="updDynLabels()"><span id="lbl-sub-freq">22 Hz</span></div>
             <div class="dyn-row"><label>Pendiente</label><select id="dyn-sub-order" class="req-in"><option value="2">12 dB/oct</option><option value="4" selected>24 dB/oct</option><option value="6">36 dB/oct</option><option value="8">48 dB/oct</option></select><span>BW</span></div>
           </div>
-          <div style="font-size:0.7rem;color:var(--muted);background:rgba(0,0,0,0.25);padding:6px;border-radius:6px;">Ideal para vinilo y bass-reflex sin filtro pasa-alto.</div>
+          <canvas id="cvDynSub" width="260" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
         </div>
 
         <!-- 2. Compresor Maestro -->
@@ -205,7 +205,7 @@
             <div class="dyn-row"><label>Makeup Gain</label><input type="range" id="dyn-comp-mak" min="0" max="12" step="0.5" value="2.0" oninput="updDynLabels()"><span id="lbl-comp-mak">+2.0 dB</span></div>
             <label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:#cbd5e1;margin-top:6px;cursor:pointer;"><input type="checkbox" id="dyn-comp-clip" checked style="accent-color:#38bdf8;">Soft-Clip Limitador 0 dBFS</label>
           </div>
-          <div style="font-size:0.7rem;color:var(--muted);background:rgba(0,0,0,0.25);padding:6px;border-radius:6px;">Controla picos dinámicos en cine o escucha nocturna.</div>
+          <canvas id="cvDynComp" width="260" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
         </div>
 
         <!-- 3. Expansor / Noise Gate -->
@@ -221,7 +221,7 @@
             <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-gate-attk" min="1" max="100" step="1" value="10" oninput="updDynLabels()"><span id="lbl-gate-attk">10 ms</span></div>
             <div class="dyn-row"><label>Release</label><input type="range" id="dyn-gate-rel" min="30" max="600" step="10" value="180" oninput="updDynLabels()"><span id="lbl-gate-rel">180 ms</span></div>
           </div>
-          <div style="font-size:0.7rem;color:var(--muted);background:rgba(0,0,0,0.25);padding:6px;border-radius:6px;">Fondo negro absoluto entre pistas.</div>
+          <canvas id="cvDynGate" width="260" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
         </div>
 
         <!-- 4. Loudness Fisiologico -->
@@ -236,7 +236,7 @@
             <div class="dyn-row"><label>Realce Graves</label><input type="range" id="dyn-loud-low" min="0" max="10" step="0.5" value="5.0" oninput="updDynLabels()"><span id="lbl-loud-low">+5.0 dB</span></div>
             <div class="dyn-row"><label>Realce Agudos</label><input type="range" id="dyn-loud-high" min="0" max="10" step="0.5" value="3.5" oninput="updDynLabels()"><span id="lbl-loud-high">+3.5 dB</span></div>
           </div>
-          <div style="font-size:0.7rem;color:var(--muted);background:rgba(0,0,0,0.25);padding:6px;border-radius:6px;">Mantiene cuerpo y aire cuando escuchas a bajo volumen.</div>
+          <canvas id="cvDynLoud" width="260" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
         </div>
       </div>
     </div>

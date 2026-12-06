@@ -759,7 +759,7 @@ async function updateAll() {
       studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.12);
     }
   }
-  if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
+  if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
@@ -829,7 +829,7 @@ async function fastTelemetryTick() {
           studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.16);
         }
       }
-      if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms);
+      if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1]));
     }
   } catch (e) {} finally {
     statusBusy = false;
@@ -2031,7 +2031,7 @@ function updDynLabels() {
   g("lbl-gate-rel").innerText = g("dyn-gate-rel").value + " ms";
   g("lbl-loud-ref").innerText = g("dyn-loud-ref").value + " dB";
   g("lbl-loud-low").innerText = "+" + Number(g("dyn-loud-low").value).toFixed(1) + " dB";
-  g("lbl-loud-high").innerText = "+" + Number(g("dyn-loud-high").value).toFixed(1) + " dB";
+  g("lbl-loud-high").innerText = "+" + Number(g("dyn-loud-high").value).toFixed(1) + " dB"; drawDynamicsCharts();
 }
 async function loadDynamics() {
   const r = await fetch("/api/dynamics"), d = await r.json(); if (!d.ok) return;
@@ -2055,4 +2055,100 @@ async function saveDynamics() {
   };
   const r = await fetch("/api/dynamics", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)}), d = await r.json();
   if (msg) msg.innerText = d.ok ? "✓ Aplicado en CamillaDSP" : ("Error: " + d.error);
+}
+
+function drawDynamicsCharts(liveInDb = null) {
+  const g = id => document.getElementById(id);
+  const cSub = g("cvDynSub");
+  if (!cSub || !cSub.offsetParent) return;
+
+  const inLvl = liveInDb !== null ? Math.max(-90, liveInDb) : Math.max(-90, Math.max(vuInputLevels[0] || -90, vuInputLevels[1] || -90));
+
+  // 1. Grafica Filtro Subsonico (10 Hz - 100 Hz)
+  {
+    const ctx = cSub.getContext("2d"), W = cSub.width, H = cSub.height;
+    ctx.clearRect(0, 0, W, H); ctx.font = "9px monospace"; ctx.fillStyle = "#64748b";
+    [15, 20, 30, 50, 80].forEach(f => {
+      const x = 24 + Math.log10(f / 10) * (W - 34);
+      ctx.strokeStyle = "rgba(51,65,85,0.4)"; ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x, H - 16); ctx.stroke();
+      ctx.fillText(f + "Hz", x - 10, H - 4);
+    });
+    const fc = Number(g("dyn-sub-freq").value) || 22, ord = Number(g("dyn-sub-order").value) || 4;
+    ctx.strokeStyle = dynActive.sub ? "#f87171" : "#475569"; ctx.lineWidth = 2.2; ctx.beginPath();
+    for (let px = 24; px <= W - 10; px += 2) {
+      const f = 10 * Math.pow(10, (px - 24) / (W - 34));
+      const mag = 1 / Math.sqrt(1 + Math.pow(fc / f, 2 * ord));
+      const db = Math.max(-36, 20 * Math.log10(Math.max(1e-4, mag)));
+      const y = 12 + (-db / 36) * (H - 30);
+      if (px === 24) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+    }
+    ctx.stroke();
+  }
+
+  // 2. Grafica Compresor (Input vs Output -60..0 dB + punto vivo)
+  const cComp = g("cvDynComp");
+  if (cComp) {
+    const ctx = cComp.getContext("2d"), W = cComp.width, H = cComp.height, pL = 26, pB = H - 16, pW = W - 36, pH = H - 26;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(148,163,184,0.3)"; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(pL, pB); ctx.lineTo(pL + pW, pB - pH); ctx.stroke(); ctx.setLineDash([]);
+    const thr = Number(g("dyn-comp-thr").value), rat = Number(g("dyn-comp-rat").value), mak = Number(g("dyn-comp-mak").value), clip = g("dyn-comp-clip").checked;
+    const compOut = xDb => {
+      let yDb = xDb <= thr ? xDb : thr + (xDb - thr) / rat;
+      yDb += mak;
+      return clip ? Math.min(0, yDb) : Math.min(6, yDb);
+    };
+    ctx.strokeStyle = dynActive.comp ? "#38bdf8" : "#475569"; ctx.lineWidth = 2.2; ctx.beginPath();
+    for (let d = -60; d <= 0; d += 1) {
+      const x = pL + ((d + 60) / 60) * pW, y = pB - ((Math.max(-60, compOut(d)) + 60) / 60) * pH;
+      if (d === -60) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    if (inLvl > -60) {
+      const lx = pL + ((Math.min(0, inLvl) + 60) / 60) * pW, ly = pB - ((Math.max(-60, compOut(Math.min(0, inLvl))) + 60) / 60) * pH;
+      ctx.beginPath(); ctx.arc(lx, ly, 4.5, 0, Math.PI * 2); ctx.fillStyle = "#fbbf24"; ctx.fill();
+    }
+    ctx.fillStyle = "#64748b"; ctx.font = "9px monospace"; ctx.fillText("IN -> OUT (dBFS)", pL + 4, 12);
+  }
+
+  // 3. Grafica Expansor / Noise Gate (-90..-10 dB + punto vivo)
+  const cGate = g("cvDynGate");
+  if (cGate) {
+    const ctx = cGate.getContext("2d"), W = cGate.width, H = cGate.height, pL = 26, pB = H - 16, pW = W - 36, pH = H - 26;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(148,163,184,0.3)"; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(pL, pB); ctx.lineTo(pL + pW, pB - pH); ctx.stroke(); ctx.setLineDash([]);
+    const thr = Number(g("dyn-gate-thr").value), att = Number(g("dyn-gate-att").value);
+    const gateOut = xDb => xDb >= thr ? xDb : Math.max(-90, xDb + att);
+    ctx.strokeStyle = dynActive.gate ? "#4ade80" : "#475569"; ctx.lineWidth = 2.2; ctx.beginPath();
+    for (let d = -90; d <= -10; d += 1) {
+      const x = pL + ((d + 90) / 80) * pW, y = pB - ((gateOut(d) + 90) / 80) * pH;
+      if (d === -90) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    const clIn = Math.max(-90, Math.min(-10, inLvl));
+    const lx = pL + ((clIn + 90) / 80) * pW, ly = pB - ((gateOut(clIn) + 90) / 80) * pH;
+    ctx.beginPath(); ctx.arc(lx, ly, 4.5, 0, Math.PI * 2); ctx.fillStyle = clIn >= thr ? "#4ade80" : "#f87171"; ctx.fill();
+    ctx.fillStyle = "#64748b"; ctx.font = "9px monospace"; ctx.fillText("GATE (-90..-10dB)", pL + 4, 12);
+  }
+
+  // 4. Grafica Loudness ISO Fletcher-Munson (20 Hz - 20 kHz)
+  const cLoud = g("cvDynLoud");
+  if (cLoud) {
+    const ctx = cLoud.getContext("2d"), W = cLoud.width, H = cLoud.height, zY = H * 0.68;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(148,163,184,0.3)"; ctx.beginPath(); ctx.moveTo(16, zY); ctx.lineTo(W - 10, zY); ctx.stroke();
+    const lowB = Number(g("dyn-loud-low").value), highB = Number(g("dyn-loud-high").value);
+    ctx.strokeStyle = dynActive.loud ? "#fbbf24" : "#475569"; ctx.lineWidth = 2.2; ctx.beginPath();
+    for (let px = 16; px <= W - 10; px += 2) {
+      const f = 20 * Math.pow(1000, (px - 16) / (W - 26));
+      let boost = 0;
+      if (f < 250) boost = lowB * Math.pow((Math.log10(250) - Math.log10(f)) / Math.log10(12.5), 1.4);
+      else if (f > 2500) boost = highB * Math.pow((Math.log10(f) - Math.log10(2500)) / Math.log10(8), 1.3);
+      const y = zY - (boost / 12) * (zY - 12);
+      if (px === 16) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#64748b"; ctx.font = "9px monospace"; ctx.fillText("FLETCHER-MUNSON", 20, 12);
+  }
 }
