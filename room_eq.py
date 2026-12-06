@@ -465,7 +465,7 @@ def live_usb_rta():
             band_energy = float(np.sqrt(np.sum(spec[mask] ** 2))) if np.any(mask) else 1e-6
             band_db = 20.0 * np.log10(max(band_energy, 1e-6))
             # Escala visual 0..14 segmentos (-75 dBFS a -15 dBFS)
-            seg = float(np.clip((band_db + 75.0) / 60.0 * 14.0, 0.0, 14.0))
+            seg = float(np.clip((band_db + 75.0) / 60.0 * 32.0, 0.0, 32.0))
             levels_14.append(round(seg, 2))
 
         return jsonify({

@@ -730,7 +730,7 @@ async function updateAll() {
     for (let idx = 0; idx < 30; idx++) {
       const base = idx < 9 ? lE : (idx < 21 ? mE : hE);
       const mod = 0.62 + 0.38 * Math.sin(phaseAngle * (0.35 + idx * 0.11) + idx * 0.7);
-      const tSeg = Math.max(0.5, Math.min(14, base * mod * 14));
+      const tSeg = Math.max(0.5, Math.min(32, base * mod * 32));
       studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx] * 0.84 + tSeg * 0.16;
       studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.12);
     }
@@ -802,7 +802,7 @@ async function fastTelemetryTick() {
         for (let idx = 0; idx < 30; idx++) {
           const base = idx < 9 ? lE : (idx < 21 ? mE : hE);
           const mod = 0.62 + 0.38 * Math.sin(phaseAngle * (0.35 + idx * 0.11) + idx * 0.7);
-          const tSeg = Math.max(0.5, Math.min(14, base * mod * 14));
+          const tSeg = Math.max(0.5, Math.min(32, base * mod * 32));
           studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx] * 0.78 + tSeg * 0.22;
           studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.16);
         }
@@ -1044,14 +1044,14 @@ function drawStudioRta(pbRms) {
     const base = idx<9?lE:(idx<21?mE:hE), mod = 0.62 + 0.38*Math.sin(phaseAngle*(0.35+idx*0.11)+idx*0.7);
     let eqBoost = 0; (studioAllBands[studioActiveCh] || []).forEach(b => eqBoost += bandGainAt(b, f));
     const eqFactor = Math.max(0.25, Math.min(2.2, Math.pow(10, eqBoost / 28)));
-    const tSeg = Math.max(1, Math.min(16, Math.round(base * mod * eqFactor * 16)));
+    const tSeg = Math.max(1, Math.min(16, Math.round(base * mod * eqFactor * 32)));
     studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx]*0.85 + tSeg*0.15;
     studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(1, studioRtaPeaks[idx]-0.12);
-    const bw = Math.max(8, colW - 4), sH = (H - 26) / 16;
-    for (let s = 0; s < 16; s++) {
+    const bw = Math.max(8, colW - 4), sH = (H - 26) / 32;
+    for (let s = 0; s < 32; s++) {
       const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
-      ctx.fillStyle = act ? (s>13?"#38bdf8":"#2dd4bf") : "rgba(30,48,68,0.45)";
-      ctx.fillRect(x - bw/2, H - 6 - (s+1)*sH, bw, Math.max(2, sH - 2));
+      ctx.fillStyle = act ? (s>26?"#38bdf8":"#2dd4bf") : "rgba(30,48,68,0.45)";
+      ctx.fillRect(x - bw/2, H - 6 - (s+1)*sH, bw, Math.max(1.5, sH - 1.2));
     }
   });
 }
@@ -1099,14 +1099,14 @@ function drawXoverRta(pb) {
   isoFreqs31.forEach((f, idx) => {
     const x = studioFreqToX(f, W); ctx.fillStyle = "#7c8ba3"; ctx.fillText(f>=1000?(f/1000)+"K":String(f), x, 12);
     const base = idx<9?lE:(idx<21?mE:hE), mod = 0.62 + 0.38*Math.sin(phaseAngle*(0.35+idx*0.11)+idx*0.7);
-    const tSeg = Math.max(1, Math.min(14, Math.round(base * mod * 14)));
+    const tSeg = Math.max(1, Math.min(32, Math.round(base * mod * 32)));
     studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx]*0.85 + tSeg*0.15;
     studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(1, studioRtaPeaks[idx]-0.12);
-    const bw = Math.max(8, colW - 4), sH = (H - 24) / 14;
-    for (let s = 0; s < 14; s++) {
+    const bw = Math.max(8, colW - 4), sH = (H - 24) / 32;
+    for (let s = 0; s < 32; s++) {
       const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
-      ctx.fillStyle = act ? (s>11?"#38bdf8":"#2dd4bf") : "rgba(30,48,68,0.45)";
-      ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(2, sH - 2));
+      ctx.fillStyle = act ? (s>26?"#38bdf8":"#2dd4bf") : "rgba(30,48,68,0.45)";
+      ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(1.5, sH - 1.2));
     }
   });
 }
@@ -1672,11 +1672,11 @@ function updateMonPro(pbRms, capRms) {
     isoFreqs31.forEach((f, idx) => {
       const x = studioFreqToX(f, W);
       ctx.fillStyle = "#7c8ba3"; ctx.fillText(f >= 1000 ? (f/1000)+"K" : String(f), x, 12);
-      const bw = Math.max(8, colW - 4), sH = (H - 24) / 14;
-      for (let s = 0; s < 14; s++) {
+      const bw = Math.max(8, colW - 4), sH = (H - 24) / 32;
+      for (let s = 0; s < 32; s++) {
         const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
-        ctx.fillStyle = act ? (s > 11 ? "#38bdf8" : "#2dd4bf") : "rgba(30,48,68,0.45)";
-        ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(2, sH - 2));
+        ctx.fillStyle = act ? (s > 26 ? "#38bdf8" : "#2dd4bf") : "rgba(30,48,68,0.45)";
+        ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(1.5, sH - 1.2));
       }
     });
   }
@@ -1728,7 +1728,7 @@ function drawMonProMain() {
     ctx.moveTo(studioFreqToX(isoFreqs31[0], W), pH);
     isoFreqs31.forEach((f, idx) => {
       const x = studioFreqToX(f, W);
-      const norm = Math.max(0, Math.min(1, (studioRtaLevels[idx] || 0) / 14));
+      const norm = Math.max(0, Math.min(1, (studioRtaLevels[idx] || 0) / 32));
       const y = pH - norm * (pH - 22);
       ctx.lineTo(x, y);
     });
@@ -1782,7 +1782,7 @@ function drawMonProMain() {
     specHistory.forEach((slice, rIdx) => {
       slice.forEach((val, cIdx) => {
         const x = studioFreqToX(isoFreqs31[cIdx], W) - colW / 2;
-        const norm = Math.max(0, Math.min(1, val / 14));
+        const norm = Math.max(0, Math.min(1, val / 32));
         const hue = Math.round((1 - norm) * 230);
         ctx.fillStyle = norm < 0.08 ? "#0b101b" : `hsl(${hue}, 90%, ${25 + norm * 35}%)`;
         ctx.fillRect(x, rIdx * rowH, Math.max(4, colW - 1), Math.ceil(rowH));
@@ -1896,11 +1896,11 @@ function renderMonProCanvases() {
     isoFreqs31.forEach((f, idx) => {
       const x = studioFreqToX(f, W);
       ctx.fillStyle = "#7c8ba3"; ctx.fillText(f >= 1000 ? (f/1000)+"K" : String(f), x, 12);
-      const bw = Math.max(8, colW - 4), sH = (H - 24) / 14;
-      for (let s = 0; s < 14; s++) {
+      const bw = Math.max(8, colW - 4), sH = (H - 24) / 32;
+      for (let s = 0; s < 32; s++) {
         const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
-        ctx.fillStyle = act ? (s > 11 ? "#38bdf8" : "#2dd4bf") : "rgba(30,48,68,0.45)";
-        ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(2, sH - 2));
+        ctx.fillStyle = act ? (s > 26 ? "#38bdf8" : "#2dd4bf") : "rgba(30,48,68,0.45)";
+        ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(1.5, sH - 1.2));
       }
     });
   }
