@@ -1,3 +1,4 @@
+import re
 from flask import Blueprint, jsonify, request, send_file
 from camilladsp import CamillaClient
 from werkzeug.utils import secure_filename
@@ -638,7 +639,9 @@ def api_fx_lv2_list():
                 plugins.append({"uri": uri, "name": uri.rstrip("/").split("/")[-1]})
     except Exception:
         pass
-    # 2. Escanear bundles .lv2 en sistema (/usr/lib/lv2, /usr/local/lib/lv2)
+    if plugins:
+        return jsonify({"ok": True, "count": len(plugins), "plugins": plugins})
+    # 2. Fallback si lv2ls no devolvio nada
     for base in ["/usr/lib/lv2", "/usr/local/lib/lv2", os.path.expanduser("~/.lv2")]:
         for bundle in sorted(glob.glob(os.path.join(base, "*.lv2"))):
             bname = os.path.basename(bundle).replace(".lv2", "")
@@ -651,6 +654,7 @@ def api_fx_lv2_list():
 
 @dsp_bp.route("/api/fx_rack/lv2_host", methods=["GET", "POST"])
 def api_fx_lv2_host():
+  try:
     import subprocess, shutil, time, glob, os, re
     action = "status"
     uri = ""
@@ -769,3 +773,6 @@ def api_fx_lv2_host():
         "series": series_active,
         "info": ("EN SERIE: Roon -> LV2 -> CamillaDSP" if (jproc and series_active) else ("BYPASS LV2 (Plugin cargado en pausa)" if jproc else "Host LV2 en espera"))
     })
+
+  except Exception as _e:
+    return jsonify({"ok": False, "error": str(_e)})
