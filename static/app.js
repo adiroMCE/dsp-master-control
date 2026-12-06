@@ -776,7 +776,45 @@ async function toggleMute() { await fetch("/api/mute", {method:"POST"}); updateA
 async function setStrip(ch, param, val) { await fetch("/api/strip_set", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ch, param, val})}); updateAll(); }
 function stepStrip(ch, param, delta) { setStrip(ch, param, (stripCache[ch] ? stripCache[ch][param] : 0) + delta); }
 
-setInterval(updateAll, 200);
+let statusBusy = false;
+async function fastTelemetryTick() {
+  if (statusBusy) return;
+  statusBusy = true;
+  try {
+    const r = await fetch("/api/status"), d = await r.json();
+    if (d.ok) {
+      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
+      currentVol = d.volume; isMuted = d.mute;
+      document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
+      const mb = document.getElementById("main-mute");
+      mb.innerText = isMuted ? "MUTED" : "SONIDO"; mb.classList.toggle("muted", isMuted);
+      vuInputLevels = [d.cap_rms[0], d.cap_rms[1]];
+      for (let i = 0; i < stripNames.length; i++) {
+        const el = document.getElementById("m" + i);
+        if (el && d.pb_rms[i] !== undefined) el.style.height = Math.max(0, Math.min(100, ((d.pb_rms[i] + 60) / 60) * 100)) + "%";
+      }
+      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms);
+      if (typeof drawStudioRta === 'function') drawStudioRta(d.pb_rms);
+      if (Array.isArray(d.pb_rms) && monProSource === 'dsp') {
+        const lE = d.pb_rms.length >= 2 ? Math.max(0.02, (Math.max(d.pb_rms[0], d.pb_rms[1]) + 60) / 60) : 0.02;
+        const mE = d.pb_rms.length >= 4 ? Math.max(0.02, (Math.max(d.pb_rms[2], d.pb_rms[3]) + 60) / 60) : 0.02;
+        const hE = d.pb_rms.length >= 6 ? Math.max(0.02, (Math.max(d.pb_rms[4], d.pb_rms[5]) + 60) / 60) : 0.02;
+        for (let idx = 0; idx < 30; idx++) {
+          const base = idx < 9 ? lE : (idx < 21 ? mE : hE);
+          const mod = 0.62 + 0.38 * Math.sin(phaseAngle * (0.35 + idx * 0.11) + idx * 0.7);
+          const tSeg = Math.max(0.5, Math.min(14, base * mod * 14));
+          studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx] * 0.78 + tSeg * 0.22;
+          studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.16);
+        }
+      }
+      if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms);
+    }
+  } catch (e) {} finally {
+    statusBusy = false;
+  }
+}
+setInterval(fastTelemetryTick, 65);
+setInterval(updateAll, 850);
 
 async function loadFirProfile() {
   try {
