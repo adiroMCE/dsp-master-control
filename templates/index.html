@@ -287,8 +287,13 @@
             <div><h2 style="color:#4ade80;">4. Plugins LV2 ARM64 (LSP / Zam)</h2><span id="lv2-count-lbl" style="font-size:0.71rem;color:var(--muted);">Plugins DAW instalados en Pi</span></div>
             <button class="s-btn" style="width:auto;padding:4px 10px;" onclick="loadLv2Catalog()">↻ Escanear</button>
           </div>
-          <select id="lv2-plugin-select" size="5" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #28354d;border-radius:6px;padding:6px;font-size:0.75rem;"></select>
-          <div style="font-size:0.7rem;color:var(--muted);">Host CLI activo: <code style="color:#4ade80;">jalv</code> + <code style="color:#4ade80;">lsp-plugins-lv2 / zam-plugins</code>.</div>
+          <input id="lv2-search-input" type="text" placeholder="🔍 Filtrar plugin (ej. comp, tube, eq, limiter, reverb...)" oninput="filterLv2Catalog()" style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:5px 8px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:6px;font-size:12px;">
+        <select id="lv2-plugin-select" size="5" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #28354d;border-radius:6px;padding:6px;font-size:0.75rem;"></select>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+          <button class="btn-apply" style="padding:5px 12px;font-size:12px;" onclick="controlLv2Host('start')">▶ Cargar LV2</button>
+          <button class="btn-bypass" style="padding:5px 10px;font-size:12px;" onclick="controlLv2Host('stop')">■ Detener</button>
+          <span id="lv2-host-status" style="font-size:11px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Host LV2 en espera</span>
+        </div>jalv</code> + <code style="color:#4ade80;">lsp-plugins-lv2 / zam-plugins</code>.</div>
         </div>
       </div>
     </div>
