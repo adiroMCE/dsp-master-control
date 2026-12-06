@@ -1,5 +1,6 @@
 from editor_bp import ed_bp
 from dsp_api import dsp_bp
+from room_eq import room_bp
 from roon_meta import current_media, start_roon_thread
 from flask import Flask, render_template, jsonify, request
 from flask_cors import CORS
@@ -8,6 +9,7 @@ from camilladsp import CamillaClient
 app = Flask(__name__)
 app.register_blueprint(ed_bp)
 app.register_blueprint(dsp_bp)
+app.register_blueprint(room_bp)
 start_roon_thread()
 CORS(app)
 

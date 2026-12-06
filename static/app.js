@@ -1334,3 +1334,126 @@ async function setSystemTopology(ways) {
     if (m) m.innerText = "Error de conexion con DSP";
   }
 }
+
+
+let rewTextL = "", rewTextR = "", roomEqData = null, roomEqSide = "L";
+let audioCtxTest = null, testNode = null, activeSignalType = "";
+
+function loadRewFile(side, input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    if (side === "L") { rewTextL = e.target.result; document.getElementById("rew-status-l").innerText = "✓ " + file.name; }
+    else { rewTextR = e.target.result; document.getElementById("rew-status-r").innerText = "✓ " + file.name; }
+  };
+  reader.readAsText(file);
+}
+
+function stopTestSignal() {
+  if (testNode) { try { testNode.stop(); } catch (e) {} try { testNode.disconnect(); } catch (e) {} testNode = null; }
+  activeSignalType = "";
+  const bs = document.getElementById("btn-sweep"), bp = document.getElementById("btn-pink");
+  if (bs) bs.classList.remove("on");
+  if (bp) bp.classList.remove("on");
+}
+
+function toggleTestSweep() {
+  if (activeSignalType === "sweep") { stopTestSignal(); return; }
+  stopTestSignal();
+  audioCtxTest = audioCtxTest || new (window.AudioContext || window.webkitAudioContext)();
+  const osc = audioCtxTest.createOscillator(), gain = audioCtxTest.createGain();
+  osc.type = "sine"; gain.gain.value = 0.18;
+  const now = audioCtxTest.currentTime;
+  osc.frequency.setValueAtTime(20, now);
+  osc.frequency.exponentialRampToValueAtTime(20000, now + 6.0);
+  osc.connect(gain); gain.connect(audioCtxTest.destination);
+  osc.start(now); osc.stop(now + 6.0);
+  osc.onended = () => stopTestSignal();
+  testNode = osc; activeSignalType = "sweep";
+  document.getElementById("btn-sweep").classList.add("on");
+}
+
+function togglePinkNoise() {
+  if (activeSignalType === "pink") { stopTestSignal(); return; }
+  stopTestSignal();
+  audioCtxTest = audioCtxTest || new (window.AudioContext || window.webkitAudioContext)();
+  const bufSize = audioCtxTest.sampleRate * 3;
+  const buf = audioCtxTest.createBuffer(1, bufSize, audioCtxTest.sampleRate);
+  const out = buf.getChannelData(0);
+  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+  for (let i = 0; i < bufSize; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886*b0 + white*0.0555179; b1 = 0.99332*b1 + white*0.0750759;
+    b2 = 0.96900*b2 + white*0.1538520; b3 = 0.86650*b3 + white*0.3104856;
+    b4 = 0.55000*b4 + white*0.5329522; b5 = -0.7616*b5 - white*0.0168980;
+    out[i] = (b0+b1+b2+b3+b4+b5+b6 + white*0.5362) * 0.04;
+    b6 = white * 0.115926;
+  }
+  const src = audioCtxTest.createBufferSource();
+  src.buffer = buf; src.loop = true; src.connect(audioCtxTest.destination); src.start();
+  testNode = src; activeSignalType = "pink";
+  document.getElementById("btn-pink").classList.add("on");
+}
+
+function setRoomEqView(side) { roomEqSide = side; drawRoomEqChart(); }
+
+async function computeRoomEq() {
+  const msg = document.getElementById("roomeq-msg");
+  msg.innerText = "Calculando impulsos FIR de sala (96 kHz)...";
+  const payload = {
+    text_l: rewTextL, text_r: rewTextR,
+    target: document.getElementById("req-target").value,
+    f_min: document.getElementById("req-fmin").value,
+    f_max: document.getElementById("req-fmax").value,
+    max_boost: document.getElementById("req-boost").value,
+    phase: document.getElementById("req-phase").value
+  };
+  const r = await fetch("/api/room_eq/compute", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
+  const d = await r.json();
+  if (d.ok) { roomEqData = d; msg.innerText = "✓ Filtros FIR calculados (room_eq_L.wav / room_eq_R.wav)"; drawRoomEqChart(); }
+  else { msg.innerText = "Error: " + (d.error || "No se pudo calcular"); }
+}
+
+async function applyRoomEqToDsp(enable) {
+  const msg = document.getElementById("roomeq-msg");
+  msg.innerText = enable ? "Activando Room EQ en CamillaDSP..." : "Desactivando Room EQ...";
+  const r = await fetch("/api/room_eq/apply", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({enable})});
+  const d = await r.json();
+  msg.innerText = d.ok ? (enable ? "✓ Room EQ FIR ACTIVO en CamillaDSP" : "Room EQ en BYPASS") : ("Error: " + d.error);
+  updateAll();
+}
+
+function drawRoomEqChart() {
+  const cv = document.getElementById("roomEqCanvas"); if (!cv) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, pH = H - 22;
+  ctx.clearRect(0, 0, W, H); ctx.font = "10px monospace"; ctx.textAlign = "center";
+  [20,30,50,100,200,300,500,1000,2000,5000,10000,20000].forEach(f => {
+    const x = 42 + (Math.log10(f / 20) / 3) * (W - 56);
+    ctx.strokeStyle = [100,1000,10000].includes(f) ? "rgba(148,163,184,0.4)" : "rgba(51,65,85,0.35)";
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, pH); ctx.stroke();
+    ctx.fillStyle = "#94a3b8"; ctx.fillText(f>=1000?(f/1000)+"k":f, x, H - 6);
+  });
+  ctx.textAlign = "left";
+  [-18,-12,-6,0,6,12,18].forEach(db => {
+    const y = ((18 - db) / 36) * pH;
+    ctx.strokeStyle = db === 0 ? "#475569" : "rgba(51,65,85,0.3)";
+    ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 10, y); ctx.stroke();
+    ctx.fillStyle = "#64748b"; ctx.fillText((db>0?"+":"")+db+"dB", 4, y + 3);
+  });
+  if (!roomEqData || !roomEqData[roomEqSide]) return;
+  const chD = roomEqData[roomEqSide], freqs = roomEqData.freqs;
+  const plotLine = (arr, color, width, dash = []) => {
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.beginPath();
+    freqs.forEach((f, i) => {
+      const x = 42 + (Math.log10(Math.max(20, Math.min(20000, f)) / 20) / 3) * (W - 56);
+      const y = Math.max(3, Math.min(pH - 3, ((18 - Math.max(-18, Math.min(18, arr[i]))) / 36) * pH));
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke(); ctx.restore();
+  };
+  plotLine(chD.measured, "#f87171", 2.0);
+  plotLine(chD.target, "#4ade80", 1.8, [6, 4]);
+  plotLine(chD.correction, "#38bdf8", 1.8);
+  plotLine(chD.predicted, "#ffffff", 2.5);
+}

@@ -1,0 +1,217 @@
+import os, re, wave, struct
+import numpy as np
+from scipy.signal import hilbert
+from flask import Blueprint, jsonify, request
+
+room_bp = Blueprint("room_bp", __name__)
+COEFFS_DIR = "/home/diro/camilladsp/coeffs"
+os.makedirs(COEFFS_DIR, exist_ok=True)
+
+def parse_rew_measurement(raw_text, filename=""):
+    # Si es WAV mono, extraer magnitud FFT
+    freqs, mags = [], []
+    for line in raw_text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(("*", "#", ";", "/")):
+            continue
+        parts = re.split(r"[\s,;]+", line)
+        if len(parts) >= 2:
+            try:
+                f = float(parts[0])
+                db = float(parts[1])
+                if 10.0 <= f <= 48000.0 and -120.0 <= db <= 160.0:
+                    freqs.append(f)
+                    mags.append(db)
+            except ValueError:
+                continue
+    if len(freqs) < 10:
+        raise ValueError("No se encontraron suficientes puntos (Freq SPL) en el archivo REW.")
+    arr_f = np.array(freqs, dtype=np.float64)
+    arr_m = np.array(mags, dtype=np.float64)
+    order = np.argsort(arr_f)
+    arr_f, arr_m = arr_f[order], arr_m[order]
+    # Eliminar frecuencias duplicadas
+    uniq_f, idx = np.unique(arr_f, return_index=True)
+    return uniq_f, arr_m[idx]
+
+def psychoacoustic_smooth(freqs, db_vals):
+    # Suavizado variable: 1/12 octava bajo 300 Hz, transicion suave a 1/3 octava arriba
+    log_f = np.log2(freqs)
+    smoothed = np.zeros_like(db_vals)
+    for i, lf in enumerate(log_f):
+        f = freqs[i]
+        bw = (1.0 / 12.0) if f < 250.0 else ((1.0 / 3.0) if f > 800.0 else (1.0 / 12.0) + ((f - 250.0) / 550.0) * (1.0 / 4.0))
+        half_bw = bw * 0.5
+        mask = np.abs(log_f - lf) <= half_bw
+        if np.any(mask):
+            w = np.cos(((log_f[mask] - lf) / max(half_bw, 1e-6)) * (np.pi * 0.5)) ** 2
+            smoothed[i] = np.sum(db_vals[mask] * w) / np.sum(w)
+        else:
+            smoothed[i] = db_vals[i]
+    return smoothed
+
+def build_target_curve(freqs, target_type, ref_db):
+    t = np.full_like(freqs, ref_db)
+    if target_type == "harman":
+        # +3.5 dB bajo 70 Hz, plano 150-1000 Hz, -1.8 dB hacia 16 kHz
+        for i, f in enumerate(freqs):
+            if f < 150.0:
+                t[i] += 3.5 * np.clip((np.log10(150.0) - np.log10(max(f, 25.0))) / (np.log10(150.0) - np.log10(30.0)), 0.0, 1.0)
+            elif f > 1000.0:
+                t[i] -= 1.8 * np.clip((np.log10(min(f, 20000.0)) - np.log10(1000.0)) / (np.log10(20000.0) - np.log10(1000.0)), 0.0, 1.0)
+    elif target_type == "bk":
+        # Curva Bruel & Kjaer (-0.8 dB/oct desde 200 Hz)
+        for i, f in enumerate(freqs):
+            if f > 200.0:
+                t[i] -= 0.75 * np.log2(min(f, 20000.0) / 200.0)
+    return t
+
+def synthesize_fir_wav(filepath, grid_f, corr_db, sample_rate=96000, num_taps=8192, min_phase=True):
+    half = num_taps // 2
+    fft_freqs = np.linspace(0.0, sample_rate / 2.0, half + 1)
+    interp_db = np.interp(fft_freqs, grid_f, corr_db, left=0.0, right=0.0)
+    mag = 10.0 ** (interp_db / 20.0)
+
+    if min_phase:
+        # Fase minima via transformada de Hilbert del log-espectro (cero pre-ringing)
+        full_mag = np.concatenate([mag, mag[-2:0:-1]])
+        log_mag = np.log(np.maximum(full_mag, 1e-6))
+        phase = -np.imag(hilbert(log_mag))
+        spec = full_mag * np.exp(1j * phase)
+        ir = np.real(np.fft.ifft(spec))[:num_taps]
+        win = np.ones(num_taps)
+        fade = num_taps // 4
+        win[-fade:] = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade)))
+        ir = ir * win
+    else:
+        # Fase lineal simetrica
+        full_mag = np.concatenate([mag, mag[-2:0:-1]])
+        ir = np.real(np.fft.ifft(full_mag))
+        ir = np.fft.fftshift(ir)
+        ir = ir * np.blackman(num_taps)
+
+    peak = float(np.max(np.abs(ir)))
+    if peak > 0.92:
+        ir = ir * (0.92 / peak)
+
+    data_bytes = struct.pack(f"<{num_taps}f", *ir.astype(np.float32).tolist())
+    header = struct.pack(
+        "<4sI4s4sIHHIIHH4sI",
+        b"RIFF", 36 + len(data_bytes), b"WAVE",
+        b"fmt ", 16, 3, 1, sample_rate, sample_rate * 4, 4, 32,
+        b"data", len(data_bytes)
+    )
+    with open(filepath, "wb") as f:
+        f.write(header + data_bytes)
+
+from camilladsp import CamillaClient
+
+def _cdsp():
+    c = CamillaClient("127.0.0.1", 1234)
+    c.connect()
+    return c
+
+@room_bp.route("/api/room_eq/compute", methods=("POST",))
+def compute_room_eq():
+    try:
+        data = request.get_json(silent=True) or {}
+        text_l = str(data.get("text_l", "")).strip()
+        text_r = str(data.get("text_r", "")).strip()
+        if not text_l and not text_r:
+            return jsonify({"ok": False, "error": "Sube al menos la medicion REW del Canal L o R"}), 200
+        if not text_l:
+            text_l = text_r
+        if not text_r:
+            text_r = text_l
+
+        target_type = str(data.get("target", "harman")).lower()
+        max_boost = max(0.0, min(12.0, float(data.get("max_boost", 5.0))))
+        max_cut = max(3.0, min(24.0, float(data.get("max_cut", 14.0))))
+        f_min = max(20.0, min(500.0, float(data.get("f_min", 25.0))))
+        f_max = max(200.0, min(20000.0, float(data.get("f_max", 500.0))))
+        min_phase = str(data.get("phase", "min")).lower() != "linear"
+        taps = int(data.get("taps", 8192))
+        if taps not in (4096, 8192, 16384):
+            taps = 8192
+
+        grid_f = np.geomspace(20.0, 20000.0, 240)
+        results = {}
+
+        for ch_key, raw_txt in (("L", text_l), ("R", text_r)):
+            f_raw, m_raw = parse_rew_measurement(raw_txt)
+            m_interp = np.interp(grid_f, f_raw, m_raw)
+            m_smooth = psychoacoustic_smooth(grid_f, m_interp)
+
+            # Nivel medio de referencia en zona 200-1000 Hz
+            ref_mask = (grid_f >= 200.0) & (grid_f <= 1000.0)
+            ref_db = float(np.mean(m_smooth[ref_mask])) if np.any(ref_mask) else float(np.mean(m_smooth))
+            target = build_target_curve(grid_f, target_type, ref_db)
+
+            # Error y correccion inversa acotada en el rango [f_min, f_max]
+            raw_corr = target - m_smooth
+            corr = np.clip(raw_corr, -max_cut, max_boost)
+            for idx, f in enumerate(grid_f):
+                if f < f_min:
+                    fade = np.clip((f - f_min * 0.7) / max(f_min * 0.3, 1.0), 0.0, 1.0)
+                    corr[idx] *= fade
+                elif f > f_max:
+                    fade = np.clip((f_max * 1.35 - f) / max(f_max * 0.35, 1.0), 0.0, 1.0)
+                    corr[idx] *= fade
+
+            # Desplazar para evitar ganancia positiva global por encima de 0 dB
+            peak_gain = float(np.max(corr))
+            corr_safe = corr - max(0.0, peak_gain)
+            predicted = (m_smooth - ref_db) + corr
+
+            wav_name = f"room_eq_{ch_key}.wav"
+            synthesize_fir_wav(os.path.join(COEFFS_DIR, wav_name), grid_f, corr_safe, 96000, taps, min_phase)
+
+            results[ch_key] = {
+                "measured": np.round(m_smooth - ref_db, 2).tolist(),
+                "target": np.round(target - ref_db, 2).tolist(),
+                "correction": np.round(corr, 2).tolist(),
+                "predicted": np.round(predicted, 2).tolist(),
+                "wav": wav_name,
+            }
+
+        return jsonify({"ok": True, "freqs": np.round(grid_f, 1).tolist(), "L": results["L"], "R": results["R"]}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 200
+
+@room_bp.route("/api/room_eq/apply", methods=("POST",))
+def apply_room_eq():
+    c = None
+    try:
+        data = request.get_json(silent=True) or {}
+        enable = bool(data.get("enable", True))
+        c = _cdsp()
+        try:
+            cfg = c.config.active()
+            filters = cfg.setdefault("filters", {})
+            pipeline = cfg.setdefault("pipeline", [])
+            n_ch = len(cfg.get("mixers", {}).get("stereo_a_3vias", {}).get("mapping", [])) or 6
+
+            for ch in range(n_ch):
+                side = "L" if (ch % 2 == 0) else "R"
+                fname = f"room_eq_ch{ch}"
+                wav_path = os.path.join(COEFFS_DIR, f"room_eq_{side}.wav")
+                if enable:
+                    if not os.path.isfile(wav_path):
+                        return jsonify({"ok": False, "error": f"Primero calcula el filtro ({wav_path})"}), 200
+                    filters[fname] = {"type": "Conv", "parameters": {"type": "Wav", "filename": wav_path}}
+                    step = next((s for s in pipeline if isinstance(s, dict) and s.get("type") == "Filter" and ch in s.get("channels", [])), None)
+                    if step is None:
+                        pipeline.append({"type": "Filter", "channels": [ch], "names": [fname]})
+                    elif fname not in step.setdefault("names", []):
+                        step["names"].append(fname)
+                else:
+                    for s in pipeline:
+                        if isinstance(s, dict) and s.get("type") == "Filter" and ch in s.get("channels", []) and isinstance(s.get("names"), list):
+                            s["names"] = [n for n in s["names"] if n != fname]
+
+            c.config.set_active(cfg)
+            return jsonify({"ok": True, "enabled": enable}), 200
+        finally:
+            c.disconnect()
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 200

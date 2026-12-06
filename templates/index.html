@@ -10,7 +10,7 @@
   <div class="tabs">
     <button class="tab-btn focusable active" onclick="openTab('escucha',this)">1. ESCUCHA</button>
     <button class="tab-btn focusable" onclick="openTab('sistema',this)">2. RUTEO / VIAS</button>
-    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">4. ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">5. CROSSOVER 3-VIAS</button><button class="tab-btn" onclick="openTab('config', this); renderDriverLimits();">6. CONFIGURACION</button>
+    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">4. ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">5. CROSSOVER 3-VIAS</button><button class="tab-btn" onclick="openTab('config', this); renderDriverLimits();">6. CONFIGURACION</button><button class="tab-btn" onclick="openTab('roomeq', this); drawRoomEqChart();">7. CALIBRACION ROOM EQ</button>
   </div>
   <div style="display:flex;align-items:center;gap:16px;">
     <div class="telemetry" id="telemetry">DSP: --</div>
@@ -52,6 +52,72 @@
 
   <section id="tab-sistema" class="tab-content">
     <div class="strips-board" id="strips-board"></div>
+  </section>
+
+  <section id="tab-roomeq" class="tab-content">
+    <div class="roomeq-grid">
+      <div class="card" style="gap:10px;">
+        <h2>1. Medicion REW / Generador</h2>
+        <div class="req-box">
+          <label class="req-lbl">Archivo REW Canal L (.txt)</label>
+          <input type="file" id="rew-file-l" accept=".txt,.csv" onchange="loadRewFile('L', this)">
+          <span id="rew-status-l" class="req-st">Sin cargar</span>
+        </div>
+        <div class="req-box">
+          <label class="req-lbl">Archivo REW Canal R (.txt)</label>
+          <input type="file" id="rew-file-r" accept=".txt,.csv" onchange="loadRewFile('R', this)">
+          <span id="rew-status-r" class="req-st">Sin cargar</span>
+        </div>
+        <div class="req-box">
+          <label class="req-lbl">Generador de Senales (PC/Web)</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <button class="s-btn" id="btn-sweep" onclick="toggleTestSweep()">Barrido 20-20k</button>
+            <button class="s-btn" id="btn-pink" onclick="togglePinkNoise()">Ruido Rosa</button>
+          </div>
+        </div>
+        <div class="req-box">
+          <label class="req-lbl">Curva Objetivo (Target)</label>
+          <select id="req-target" class="req-in">
+            <option value="harman">Curva Harman (+3.5dB Sub / -1.8dB Agudos)</option>
+            <option value="flat">Referencia Plana (0.0 dB)</option>
+            <option value="bk">Bruel & Kjaer Studio (-0.75 dB/oct)</option>
+          </select>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+            <div><small style="color:var(--muted)">Desde (Hz)</small><input type="number" id="req-fmin" class="req-in" value="25" min="20" max="500"></div>
+            <div><small style="color:var(--muted)">Hasta (Hz)</small><input type="number" id="req-fmax" class="req-in" value="500" min="150" max="20000"></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+            <div><small style="color:var(--muted)">Max Boost (dB)</small><input type="number" id="req-boost" class="req-in" value="5.0" min="0" max="12" step="0.5"></div>
+            <div><small style="color:var(--muted)">Fase FIR</small>
+              <select id="req-phase" class="req-in"><option value="min">Fase Minima (0 latencia)</option><option value="linear">Fase Lineal</option></select>
+            </div>
+          </div>
+        </div>
+        <button class="tab-btn active" style="padding:10px;" onclick="computeRoomEq()">CALCULAR FILTROS FIR</button>
+      </div>
+
+      <div class="card" style="justify-content:space-between;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h2>Respuesta de Sala vs Correccion FIR (L/R)</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="s-btn on" style="width:auto;padding:5px 10px;" onclick="setRoomEqView('L')">Ver Canal L</button>
+            <button class="s-btn" style="width:auto;padding:5px 10px;" onclick="setRoomEqView('R')">Ver Canal R</button>
+            <button class="tab-btn active" style="padding:6px 12px;" onclick="applyRoomEqToDsp(true)">ACTIVAR ROOM EQ</button>
+            <button class="tab-btn" style="padding:6px 10px;" onclick="applyRoomEqToDsp(false)">BYPASS</button>
+          </div>
+        </div>
+        <canvas id="roomEqCanvas" width="820" height="310" style="width:100%;height:310px;background:#0b101b;border:1px solid #28354d;border-radius:8px;"></canvas>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;gap:14px;">
+            <span style="color:#f87171;">━ Sala Medida</span>
+            <span style="color:#4ade80;">┄ Objetivo Target</span>
+            <span style="color:#38bdf8;">━ Filtro Inverso FIR</span>
+            <span style="color:#ffffff;">━ Resultado Previsto</span>
+          </div>
+          <span id="roomeq-msg" style="color:var(--accent);font-weight:bold;">Importa un archivo .txt de REW para empezar</span>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section id="tab-config" class="tab-content">
