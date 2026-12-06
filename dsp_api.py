@@ -651,7 +651,7 @@ def api_fx_lv2_list():
 
 @dsp_bp.route("/api/fx_rack/lv2_host", methods=["GET", "POST"])
 def api_fx_lv2_host():
-    import subprocess, shutil
+    import subprocess, shutil, time, glob, os, re
     action = "status"
     uri = ""
     if request.method == "POST":
@@ -659,36 +659,113 @@ def api_fx_lv2_host():
         action = data.get("action", "status")
         uri = (data.get("uri") or "").strip()
 
-    def get_running():
+    def switch_camilla_capture(dev_name):
+        changed = []
+        for ypath in glob.glob("/home/diro/camilladsp/configs/*.yml"):
+            txt = Path(ypath).read_text(encoding="utf-8")
+            if "hw:Loopback,1,0" in txt or "hw:Loopback,1,2" in txt:
+                new_txt = re.sub(r'(capture:.*?device:\s*)hw:Loopback,1,[02]', r'\g<1>' + dev_name, txt, count=1, flags=re.DOTALL)
+                if new_txt != txt:
+                    Path(ypath).write_text(new_txt, encoding="utf-8")
+                    changed.append(ypath)
+        try:
+            from camilladsp import CamillaClient
+            c = CamillaClient("127.0.0.1", 1234)
+            c.connect()
+            c.general.reload()
+            c.disconnect()
+        except Exception:
+            subprocess.run(["pkill", "-HUP", "camilladsp"], stderr=subprocess.DEVNULL)
+        return changed
+
+    def get_state():
+        jalv_proc = ""
         try:
             out = subprocess.check_output(["pgrep", "-af", "jalv"], text=True).strip()
             lines = [l for l in out.splitlines() if "pgrep" not in l]
-            return lines[0] if lines else ""
+            jalv_proc = lines[0] if lines else ""
         except Exception:
-            return ""
+            pass
+        series_active = False
+        for ypath in glob.glob("/home/diro/camilladsp/configs/*.yml"):
+            if "hw:Loopback,1,2" in Path(ypath).read_text(encoding="utf-8"):
+                series_active = True
+                break
+        return jalv_proc, series_active
+
+    if action == "bypass_on":
+        switch_camilla_capture("hw:Loopback,1,0")
+        jproc, _ = get_state()
+        return jsonify({"ok": True, "running": bool(jproc), "series": False, "info": "BYPASS LV2: Roon -> CamillaDSP directo"})
+
+    if action == "bypass_off":
+        jproc, _ = get_state()
+        if not jproc:
+            return jsonify({"ok": False, "error": "Carga primero un plugin LV2 antes de activar la serie"})
+        switch_camilla_capture("hw:Loopback,1,2")
+        return jsonify({"ok": True, "running": True, "series": True, "info": "EN SERIE: Roon -> LV2 -> CamillaDSP"})
 
     if action == "stop":
-        subprocess.run(["pkill", "-f", "jalv"], stderr=subprocess.DEVNULL)
-        return jsonify({"ok": True, "running": False, "info": "Host LV2 detenido"})
+        switch_camilla_capture("hw:Loopback,1,0")
+        for proc_name in ["jalv", "alsa_in", "alsa_out", "jackd"]:
+            subprocess.run(["pkill", "-f", proc_name], stderr=subprocess.DEVNULL)
+        return jsonify({"ok": True, "running": False, "series": False, "info": "Host LV2 detenido (Audio directo)"})
 
     if action == "start":
         if not uri:
             return jsonify({"ok": False, "error": "Selecciona primero un plugin LV2"})
-        subprocess.run(["pkill", "-f", "jalv"], stderr=subprocess.DEVNULL)
-        env = dict(os.environ)
-        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
-        cmd = ["pw-jack", "jalv", uri] if shutil.which("pw-jack") else ["jalv", uri]
-        try:
-            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env, start_new_session=True)
-            import time
-            time.sleep(0.6)
-            if proc.poll() is not None:
-                err = (proc.stderr.read() or b"").decode("utf-8", errors="ignore").strip().splitlines()
-                msg = err[-1] if err else "jalv requiere servidor JACK/PipeWire activo (tu sistema usa ALSA directo)"
-                return jsonify({"ok": False, "running": False, "error": msg})
-            return jsonify({"ok": True, "running": True, "info": f"Activo PID {proc.pid}: {uri.split('/')[-1]}"})
-        except Exception as e:
-            return jsonify({"ok": False, "running": False, "error": str(e)})
+        switch_camilla_capture("hw:Loopback,1,2")
+        time.sleep(0.25)
+        for proc_name in ["jalv", "alsa_in", "alsa_out"]:
+            subprocess.run(["pkill", "-f", proc_name], stderr=subprocess.DEVNULL)
+        time.sleep(0.2)
 
-    cur = get_running()
-    return jsonify({"ok": True, "running": bool(cur), "info": f"En ejecución: {cur}" if cur else "Host LV2 en espera"})
+        env = dict(os.environ)
+        env["DISPLAY"] = ":99"
+        env["JACK_NO_AUDIO_RESERVATION"] = "1"
+
+        if subprocess.run(["pgrep", "-x", "jackd"], stdout=subprocess.DEVNULL).returncode != 0:
+            subprocess.Popen(["jackd", "-R", "-d", "dummy", "-r", "96000", "-p", "512"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+            time.sleep(0.6)
+
+        subprocess.Popen(["alsa_in", "-j", "Roon_In", "-d", "hw:Loopback,1,0", "-r", "96000", "-p", "512", "-c", "2"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+        subprocess.Popen(["alsa_out", "-j", "Camilla_Out", "-d", "hw:Loopback,0,2", "-r", "96000", "-p", "512", "-c", "2"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+
+        jalv_bin = next((b for b in ["jalv.gtk3", "jalv.qt5", "jalv"] if shutil.which(b)), "jalv")
+        proc = subprocess.Popen([jalv_bin, "-n", "LV2_Insert", uri],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env, start_new_session=True)
+        time.sleep(1.0)
+        if proc.poll() is not None:
+            switch_camilla_capture("hw:Loopback,1,0")
+            err = (proc.stderr.read() or b"").decode("utf-8", errors="ignore").strip().splitlines()
+            return jsonify({"ok": False, "running": False, "series": False, "error": err[-1] if err else "No se pudo abrir el plugin LV2"})
+
+        try:
+            ports = subprocess.check_output(["jack_lsp"], text=True, env=env).splitlines()
+            lv2_ins = [p for p in ports if p.startswith("LV2_Insert:") and ("in" in p.lower() or "input" in p.lower())]
+            lv2_outs = [p for p in ports if p.startswith("LV2_Insert:") and ("out" in p.lower() or "output" in p.lower())]
+            if len(lv2_ins) >= 2 and len(lv2_outs) >= 2:
+                subprocess.run(["jack_connect", "Roon_In:capture_1", lv2_ins[0]], env=env, stderr=subprocess.DEVNULL)
+                subprocess.run(["jack_connect", "Roon_In:capture_2", lv2_ins[1]], env=env, stderr=subprocess.DEVNULL)
+                subprocess.run(["jack_connect", lv2_outs[0], "Camilla_Out:playback_1"], env=env, stderr=subprocess.DEVNULL)
+                subprocess.run(["jack_connect", lv2_outs[1], "Camilla_Out:playback_2"], env=env, stderr=subprocess.DEVNULL)
+            elif len(lv2_ins) == 1 and len(lv2_outs) >= 1:
+                subprocess.run(["jack_connect", "Roon_In:capture_1", lv2_ins[0]], env=env, stderr=subprocess.DEVNULL)
+                subprocess.run(["jack_connect", lv2_outs[0], "Camilla_Out:playback_1"], env=env, stderr=subprocess.DEVNULL)
+                subprocess.run(["jack_connect", lv2_outs[-1], "Camilla_Out:playback_2"], env=env, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
+        short_name = uri.rstrip("/").split("/")[-1]
+        return jsonify({"ok": True, "running": True, "series": True, "info": f"EN SERIE ({jalv_bin}): {short_name}"})
+
+    jproc, series_active = get_state()
+    return jsonify({
+        "ok": True,
+        "running": bool(jproc),
+        "series": series_active,
+        "info": ("EN SERIE: Roon -> LV2 -> CamillaDSP" if (jproc and series_active) else ("BYPASS LV2 (Plugin cargado en pausa)" if jproc else "Host LV2 en espera"))
+    })

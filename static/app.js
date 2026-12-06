@@ -2257,17 +2257,35 @@ function filterLv2Catalog() {
   const filtered = q ? allLv2Plugins.filter(p => p.name.toLowerCase().includes(q) || p.uri.toLowerCase().includes(q)) : allLv2Plugins;
   renderLv2Options(filtered);
 }
+
+let lv2SeriesOn = false;
+function openLv2GuiWindow() {
+  const url = `http://${window.location.hostname}:6080/vnc.html?autoconnect=1&resize=scale`;
+  window.open(url, "LV2PluginGUI", "width=1120,height=740,menubar=no,toolbar=no,location=no,status=no");
+}
+function toggleLv2Series() {
+  controlLv2Host(lv2SeriesOn ? "bypass_on" : "bypass_off");
+}
+
 async function controlLv2Host(action) {
   const st = document.getElementById("lv2-host-status");
+  const btnS = document.getElementById("btn-lv2-series");
   const uri = document.getElementById("lv2-plugin-select")?.value || "";
-  if (st) st.innerText = action === "start" ? "Lanzando plugin LV2..." : "Consultando host...";
+  if (st) st.innerText = action === "start" ? "Cableando serie Roon->LV2->DSP..." : "Actualizando...";
   const opts = action === "status"
     ? {method: "GET"}
     : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action, uri})};
   try {
     const r = await fetch("/api/fx_rack/lv2_host", opts), d = await r.json();
+    if (d.ok) {
+      lv2SeriesOn = !!d.series;
+      if (btnS) {
+        btnS.classList.toggle("on", lv2SeriesOn);
+        btnS.innerText = lv2SeriesOn ? "ACTIVO" : "BYPASS";
+      }
+    }
     if (st) {
-      st.style.color = d.ok ? (d.running ? "#4ade80" : "#94a3b8") : "#f87171";
+      st.style.color = d.ok ? (d.series ? "#4ade80" : (d.running ? "#facc15" : "#94a3b8")) : "#f87171";
       st.innerText = d.ok ? d.info : ("⚠ " + d.error);
     }
   } catch (e) {
