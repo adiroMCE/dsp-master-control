@@ -816,7 +816,7 @@ async function fastTelemetryTick() {
         if (el && d.pb_rms[i] !== undefined) el.style.height = Math.max(0, Math.min(100, ((d.pb_rms[i] + 60) / 60) * 100)) + "%";
       }
       drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms);
-      if (typeof drawStudioRta === 'function') drawStudioRta(d.pb_rms);
+      if (typeof drawStudioRta === 'function') drawStudioRta(d.pb_rms); if (typeof drawXoverRta === 'function') drawXoverRta(d.pb_rms);
       if (Array.isArray(d.pb_rms) && monProSource === 'dsp') {
         const lE = d.pb_rms.length >= 2 ? Math.max(0.02, (Math.max(d.pb_rms[0], d.pb_rms[1]) + 60) / 60) : 0.02;
         const mE = d.pb_rms.length >= 4 ? Math.max(0.02, (Math.max(d.pb_rms[2], d.pb_rms[3]) + 60) / 60) : 0.02;
