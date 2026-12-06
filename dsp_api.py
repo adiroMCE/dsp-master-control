@@ -699,7 +699,7 @@ def api_fx_rack_state():
                     active_names.append("fx_air_shelf")
 
             if active_names:
-                pipeline.insert(0, {"type": "Filter", "channels":, "names": active_names})
+                pipeline.insert(0, {"type": "Filter", "channels": [0, 1], "names": active_names})
 
             Path(ypath).write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
 
