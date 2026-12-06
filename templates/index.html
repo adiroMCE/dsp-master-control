@@ -26,14 +26,269 @@
           <img id="album-img" src="" style="width:110px;height:110px;border-radius:10px;object-fit:cover;display:none;border:1px solid var(--border);">
           <div style="flex:1;"><h3 id="track-title">Esperando flujo Roon...</h3><p id="track-artist" style="color:var(--accent);margin-top:4px;"></p><p id="track-album" style="color:var(--muted);font-size:0.9rem;"></p></div>
         </div>
-        <p class="sub" id="lv2-count-lbl" style="margin-bottom:6px">Plugins DAW instalados en Pi</p>
-        <input id="lv2-search-input" type="text" placeholder="🔍 Filtrar plugin (ej. comp, tube, eq, limiter, reverb...)" oninput="filterLv2Catalog()" style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:5px 8px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:6px;font-size:12px;">
-        <select id="lv2-plugin-select" size="3" style="width:100%;height:62px;background:#0b1120;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:4px;font-family:monospace;font-size:12px;"></select>
-        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
-          <button class="btn-apply" style="padding:5px 12px;font-size:12px;" onclick="controlLv2Host('start')">▶ Cargar LV2</button>
-          <button class="btn-bypass" style="padding:5px 10px;font-size:12px;" onclick="controlLv2Host('stop')">■ Detener</button>
-          <span id="lv2-host-status" style="font-size:11px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Host LV2 en espera</span>
-        </div></div>
+        <p id="track-credits" style="color:var(--muted);margin-top:12px;font-size:0.88rem;line-height:1.4;background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;">Conectando con Roon...</p>
+      </div>
+      <div><h2>Perfiles FIR</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><button class="focusable fir-prof-btn" id="prof-lineal" onclick="setFirProfile('lineal')">Ref. Lineal</button><button class="focusable fir-prof-btn" id="prof-harman" onclick="setFirProfile('harman')">Curva Harman</button><button class="focusable fir-prof-btn" id="prof-cine" onclick="setFirProfile('cine')">Modo Cine</button><button class="focusable fir-prof-btn" id="prof-valvulas" onclick="setFirProfile('valvulas')">Valvulas ON</button></div><div id="fir-prof-msg" style="margin-top:8px;font-size:0.75rem;color:var(--muted);min-height:1.1em;">Selecciona un perfil de fase lineal</div></div>
+    </div>
+    <div class="card" style="align-items:center;justify-content:space-between;">
+      <div style="width:100%;">
+        <h2>Goniometro / Fase Estereo</h2>
+        <div class="phase-meter-box">
+          <div class="phase-labels"><span>-1</span><span>0</span><span>+1</span></div>
+          <div class="phase-track"><div class="phase-marker" id="phase-marker"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:var(--muted);margin-top:4px;">
+            <span>CORRELACION FASE</span><strong id="phase-val" style="color:var(--accent);">+1.00</strong>
+          </div>
+        </div>
+        <canvas id="rtaCanvas" width="320" height="95" style="width:100%;height:95px;background:rgba(0,0,0,0.35);border:1px solid var(--border);border-radius:8px;margin-top:10px;display:block;"></canvas>
+      </div>
+      <canvas id="gonio" width="250" height="250" style="background:#030a05;border:2px solid var(--border);border-radius:50%;margin:auto 0;"></canvas>
+    </div>
+    <div class="card">
+      <div><h2>Salida 6 Canales (DAC8x)</h2><div class="meters-grid"><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m0" style="background:var(--graves)"></div></div><span>GR L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m1" style="background:var(--graves)"></div></div><span>GR R</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m2" style="background:var(--medios)"></div></div><span>MD L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m3" style="background:var(--medios)"></div></div><span>MD R</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m4" style="background:var(--agudos)"></div></div><span>AG L</span></div><div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m5" style="background:var(--agudos)"></div></div><span>AG R</span></div></div><div id="vu-sens-bar" style="display:flex;justify-content:center;align-items:center;gap:6px;margin-top:6px;">
+  <span style="font-size:0.7rem;color:var(--muted);letter-spacing:1px;">SENSIBILIDAD VU:</span>
+  <button class="s-btn" id="vusens-0" style="width:auto;padding:3px 8px;" onclick="setVuSens(0)">0 dB</button>
+  <button class="s-btn" id="vusens-12" style="width:auto;padding:3px 8px;" onclick="setVuSens(12)">+12 dB</button>
+  <button class="s-btn" id="vusens-20" style="width:auto;padding:3px 8px;" onclick="setVuSens(20)">+20 dB</button>
+  <button class="s-btn on" id="vusens-auto" style="width:auto;padding:3px 8px;" onclick="setVuSens('auto')">AUTO</button>
+</div>
+<div id="analog-vu-wrap"><canvas id="vuL" width="220" height="145"></canvas><canvas id="vuR" width="220" height="145"></canvas></div></div>
+      <div><h2>Volumen Maestro</h2><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><button class="focusable" onclick="changeVol(-2)">-2dB</button><span id="vol-val" style="font-size:2rem;font-weight:bold;font-family:monospace;color:var(--accent);">-30.0 dB</span><button class="focusable" onclick="changeVol(2)">+2dB</button><button class="focusable btn-mute" id="main-mute" onclick="toggleMute()">MUTE</button></div></div>
+    </div>
+  </section>
+
+  <section id="tab-sistema" class="tab-content">
+    <div class="strips-board" id="strips-board"></div>
+  </section>
+
+  <section id="tab-roomeq" class="tab-content">
+    <div class="roomeq-grid">
+      <div class="card" style="gap:7px;overflow-y:auto;">
+        <h2>1. Captura Sala (REW / USB)</h2>
+        <div class="req-box">
+          <label class="req-lbl">A) Puente API Directo REW (PC)</label>
+          <div style="display:grid;grid-template-columns:1fr auto;gap:5px;">
+            <input type="text" id="rew-api-host" class="req-in" placeholder="IP PC (ej. 192.168.1.50)">
+            <button class="s-btn on" style="width:auto;padding:4px 8px;" onclick="connectRewApi()">Conectar</button>
+          </div>
+          <select id="rew-meas-select" class="req-in"><option value="">-- Mediciones en REW --</option></select>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+            <button class="s-btn" onclick="importFromRewApi('L')">Importar a L</button>
+            <button class="s-btn" onclick="importFromRewApi('R')">Importar a R</button>
+          </div>
+        </div>
+        <div class="req-box">
+          <label class="req-lbl">B) Medicion Micro USB en Pi</label>
+          <div style="display:grid;grid-template-columns:1fr auto;gap:5px;">
+            <select id="usb-mic-select" class="req-in"><option value="">Buscando micro USB...</option></select>
+            <button class="s-btn" style="width:auto;padding:4px 8px;" onclick="refreshUsbMics()">↻</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+            <button class="s-btn" id="btn-meas-l" onclick="measureWithUsb('L')">Medir Sala L</button>
+            <button class="s-btn" id="btn-meas-r" onclick="measureWithUsb('R')">Medir Sala R</button>
+          </div>
+        </div>
+        <div class="req-box">
+          <label class="req-lbl">C) Archivo .TXT REW Manual</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+            <label class="s-btn" style="text-align:center;">Subir L<input type="file" accept=".txt,.csv" style="display:none;" onchange="loadRewFile('L', this)"></label>
+            <label class="s-btn" style="text-align:center;">Subir R<input type="file" accept=".txt,.csv" style="display:none;" onchange="loadRewFile('R', this)"></label>
+          </div>
+          <div style="display:flex;justify-content:space-between;"><span id="rew-status-l" class="req-st">L: Vacío</span><span id="rew-status-r" class="req-st">R: Vacío</span></div>
+        </div>
+        <div class="req-box">
+          <label class="req-lbl">Curva Objetivo (Target)</label>
+          <select id="req-target" class="req-in">
+            <option value="harman">Curva Harman (+3.5dB Sub / -1.8dB Agudos)</option>
+            <option value="flat">Referencia Plana (0.0 dB)</option>
+            <option value="bk">Bruel & Kjaer Studio (-0.75 dB/oct)</option>
+          </select>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+            <div><small style="color:var(--muted)">Desde (Hz)</small><input type="number" id="req-fmin" class="req-in" value="25" min="20" max="500"></div>
+            <div><small style="color:var(--muted)">Hasta (Hz)</small><input type="number" id="req-fmax" class="req-in" value="500" min="150" max="20000"></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+            <div><small style="color:var(--muted)">Max Boost (dB)</small><input type="number" id="req-boost" class="req-in" value="5.0" min="0" max="12" step="0.5"></div>
+            <div><small style="color:var(--muted)">Fase FIR</small>
+              <select id="req-phase" class="req-in"><option value="linear">Ecualizacion Fase Lineal</option><option value="excess">Linealizacion Fase + Amplitud</option><option value="min">Fase Minima (0 latencia)</option></select>
+            </div>
+          </div>
+        </div>
+        <button class="tab-btn active" style="padding:10px;" onclick="computeRoomEq()">CALCULAR FILTROS FIR</button>
+      </div>
+
+      <div class="card" style="justify-content:space-between;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h2>Respuesta de Sala vs Correccion FIR (L/R)</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="s-btn on" style="width:auto;padding:5px 10px;" onclick="setRoomEqView('L')">Ver Canal L</button>
+            <button class="s-btn" style="width:auto;padding:5px 10px;" onclick="setRoomEqView('R')">Ver Canal R</button>
+            <button class="tab-btn active" style="padding:6px 12px;" onclick="applyRoomEqToDsp(true)">ACTIVAR ROOM EQ</button>
+            <button class="tab-btn" style="padding:6px 10px;" onclick="applyRoomEqToDsp(false)">BYPASS</button>
+          </div>
+        </div>
+        <canvas id="roomEqCanvas" width="820" height="255" style="width:100%;height:255px;background:#0b101b;border:1px solid #28354d;border-radius:8px;"></canvas>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;gap:14px;">
+            <span style="color:#f87171;">━ Sala Medida</span>
+            <span style="color:#4ade80;">┄ Objetivo Target</span>
+            <span style="color:#38bdf8;">━ Filtro Inverso FIR</span>
+            <span style="color:#ffffff;">━ Resultado Previsto</span>
+          </div>
+          <span id="roomeq-msg" style="color:var(--accent);font-weight:bold;">Importa un archivo .txt de REW para empezar</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-monpro" class="tab-content">
+    <div class="rtaeq-wrap">
+      <div class="rtaeq-box"><canvas id="monProRtaCanvas" width="1100" height="145" style="width:100%;height:145px;display:block;"></canvas></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:6px 12px;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="tab-btn active" id="mp-mode-resp" onclick="setMonProMode('resp')">1. Respuesta Global (dB + Fase)</button>
+          <button class="tab-btn" id="mp-mode-spec" onclick="setMonProMode('spec')">2. Espectrograma / Cascada</button>
+          <button class="tab-btn" id="mp-mode-dyn" onclick="setMonProMode('dyn')">3. Dinamica (Pico vs RMS)</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;background:rgba(0,0,0,0.3);padding:3px 8px;border-radius:6px;border:1px solid var(--border);">
+          <span style="font-size:0.72rem;color:var(--muted);">Fuente:</span>
+          <button class="s-btn on" id="mp-src-dsp" style="width:auto;padding:3px 8px;" onclick="setMonProSource('dsp')">DSP Interno</button>
+          <button class="s-btn" id="mp-src-mic" style="width:auto;padding:3px 8px;" onclick="setMonProSource('mic')">Micrófono USB</button>
+        </div>
+        <span id="monpro-telemetry" style="font-size:0.78rem;color:var(--accent);font-family:monospace;">Crest Factor: -- dB | Peak: -60.0 dBFS</span>
+      </div>
+      <div class="rtaeq-box" style="flex:1;display:flex;align-items:center;">
+        <canvas id="monProMainCanvas" width="1100" height="260" style="width:100%;height:260px;display:block;"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-dynpro" class="tab-content">
+    <div style="display:flex;flex-direction:column;gap:10px;flex:1;">
+      <div style="display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 14px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div style="display:flex;gap:4px;background:rgba(0,0,0,0.35);padding:3px;border-radius:6px;border:1px solid var(--border);">
+            <button class="s-btn on" id="btn-rack-dyn" style="width:auto;padding:5px 10px;" onclick="switchRackBank('dyn')">A) Dinámica Pro</button>
+            <button class="s-btn" id="btn-rack-daw" style="width:auto;padding:5px 10px;" onclick="switchRackBank('daw')">B) Add-ins DAW &amp; LV2</button>
+          </div>
+          <span style="font-size:0.73rem;color:var(--muted);">Procesadores de Estudio y Plugins LV2 ARM64</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span id="dyn-msg" style="font-size:0.76rem;color:var(--accent);"></span>
+          <button class="tab-btn active" onclick="saveDynamics()">Aplicar en CamillaDSP</button>
+        </div>
+      </div>
+
+      <div class="dyn2x2-grid" id="rack-bank-dyn">
+        <!-- 1. Subsonico -->
+        <div class="card" style="border-top:3px solid #f87171;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#f87171;">1. Filtro Subsónico</h2><span style="font-size:0.71rem;color:var(--muted);">Corta retumbes infrasónicos bajo 30 Hz</span></div>
+            <button class="s-btn" id="dyn-sub-on" style="width:auto;padding:4px 12px;" onclick="toggleDynModule('sub')">BYPASS</button>
+          </div>
+          <div class="dyn-split">
+            <div>
+              <div class="dyn-row"><label>Corte HPF</label><input type="range" id="dyn-sub-freq" min="15" max="45" step="1" value="22" oninput="updDynLabels()"><span id="lbl-sub-freq">22 Hz</span></div>
+              <div class="dyn-row"><label>Pendiente</label><select id="dyn-sub-order" class="req-in" onchange="drawDynamicsCharts()"><option value="2">12 dB/oct</option><option value="4" selected>24 dB/oct</option><option value="6">36 dB/oct</option><option value="8">48 dB/oct</option></select><span>BW</span></div>
+            </div>
+            <canvas id="cvDynSub" width="280" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          </div>
+        </div>
+
+        <!-- 2. Compresor Maestro -->
+        <div class="card" style="border-top:3px solid #38bdf8;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#38bdf8;">2. Compresor / Modo Noche</h2><span style="font-size:0.71rem;color:var(--muted);">Control dinámico + Soft-Clip 0 dBFS</span></div>
+            <button class="s-btn" id="dyn-comp-on" style="width:auto;padding:4px 12px;" onclick="toggleDynModule('comp')">BYPASS</button>
+          </div>
+          <div class="dyn-split">
+            <div>
+              <div class="dyn-row"><label>Threshold</label><input type="range" id="dyn-comp-thr" min="-40" max="0" step="0.5" value="-18" oninput="updDynLabels()"><span id="lbl-comp-thr">-18.0 dB</span></div>
+              <div class="dyn-row"><label>Ratio</label><input type="range" id="dyn-comp-rat" min="1.2" max="12" step="0.2" value="2.5" oninput="updDynLabels()"><span id="lbl-comp-rat">2.5 : 1</span></div>
+              <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-comp-att" min="1" max="100" step="1" value="15" oninput="updDynLabels()"><span id="lbl-comp-att">15 ms</span></div>
+              <div class="dyn-row"><label>Release</label><input type="range" id="dyn-comp-rel" min="20" max="500" step="10" value="120" oninput="updDynLabels()"><span id="lbl-comp-rel">120 ms</span></div>
+              <div class="dyn-row"><label>Makeup</label><input type="range" id="dyn-comp-mak" min="0" max="12" step="0.5" value="2.0" oninput="updDynLabels()"><span id="lbl-comp-mak">+2.0 dB</span></div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:0.72rem;color:#cbd5e1;cursor:pointer;"><input type="checkbox" id="dyn-comp-clip" checked onchange="drawDynamicsCharts()" style="accent-color:#38bdf8;">Soft-Clip Limitador</label>
+            </div>
+            <canvas id="cvDynComp" width="280" height="165" style="width:100%;height:165px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          </div>
+        </div>
+
+        <!-- 3. Expansor / Noise Gate -->
+        <div class="card" style="border-top:3px solid #4ade80;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#4ade80;">3. Expansor / Noise Gate</h2><span style="font-size:0.71rem;color:var(--muted);">Silencio negro en pausas entre pistas</span></div>
+            <button class="s-btn" id="dyn-gate-on" style="width:auto;padding:4px 12px;" onclick="toggleDynModule('gate')">BYPASS</button>
+          </div>
+          <div class="dyn-split">
+            <div>
+              <div class="dyn-row"><label>Threshold</label><input type="range" id="dyn-gate-thr" min="-85" max="-30" step="1" value="-62" oninput="updDynLabels()"><span id="lbl-gate-thr">-62 dB</span></div>
+              <div class="dyn-row"><label>Atenuación</label><input type="range" id="dyn-gate-att" min="-60" max="0" step="1" value="-24" oninput="updDynLabels()"><span id="lbl-gate-att">-24 dB</span></div>
+              <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-gate-attk" min="1" max="100" step="1" value="10" oninput="updDynLabels()"><span id="lbl-gate-attk">10 ms</span></div>
+              <div class="dyn-row"><label>Release</label><input type="range" id="dyn-gate-rel" min="30" max="600" step="10" value="180" oninput="updDynLabels()"><span id="lbl-gate-rel">180 ms</span></div>
+            </div>
+            <canvas id="cvDynGate" width="280" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          </div>
+        </div>
+
+        <!-- 4. Loudness Fisiologico -->
+        <div class="card" style="border-top:3px solid #fbbf24;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#fbbf24;">4. Loudness Fisiológico ISO</h2><span style="font-size:0.71rem;color:var(--muted);">Compensación Fletcher-Munson a bajo volumen</span></div>
+            <button class="s-btn" id="dyn-loud-on" style="width:auto;padding:4px 12px;" onclick="toggleDynModule('loud')">BYPASS</button>
+          </div>
+          <div class="dyn-split">
+            <div>
+              <div class="dyn-row"><label>Nivel Ref.</label><input type="range" id="dyn-loud-ref" min="-45" max="-10" step="1" value="-25" oninput="updDynLabels()"><span id="lbl-loud-ref">-25 dB</span></div>
+              <div class="dyn-row"><label>Graves</label><input type="range" id="dyn-loud-low" min="0" max="10" step="0.5" value="5.0" oninput="updDynLabels()"><span id="lbl-loud-low">+5.0 dB</span></div>
+              <div class="dyn-row"><label>Agudos</label><input type="range" id="dyn-loud-high" min="0" max="10" step="0.5" value="3.5" oninput="updDynLabels()"><span id="lbl-loud-high">+3.5 dB</span></div>
+            </div>
+            <canvas id="cvDynLoud" width="280" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="dyn2x2-grid" id="rack-bank-daw" style="display:none;">
+        <div class="card" style="border-top:3px solid #38bdf8;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#38bdf8;">1. Matriz Mid / Side (Escena)</h2><span style="font-size:0.71rem;color:var(--muted);">Centro (Mid) y anchura estereo (Side)</span></div>
+            <button class="s-btn" id="fx-ms-on" style="width:auto;padding:4px 12px;" onclick="toggleFxMod('ms')">BYPASS</button>
+          </div>
+          <div>
+            <div class="dyn-row"><label>Anchura M/S</label><input type="range" id="fx-ms-width" min="0" max="160" step="5" value="100" oninput="updFxLabels()"><span id="lbl-ms-width">100 %</span></div>
+            <div class="dyn-row"><label>Ganancia Mid</label><input type="range" id="fx-ms-mid" min="-6" max="6" step="0.5" value="0" oninput="updFxLabels()"><span id="lbl-ms-mid">0.0 dB</span></div>
+            <div class="dyn-row"><label>Ganancia Side</label><input type="range" id="fx-ms-side" min="-6" max="6" step="0.5" value="0" oninput="updFxLabels()"><span id="lbl-ms-side">0.0 dB</span></div>
+          </div>
+          <div style="font-size:0.71rem;color:var(--muted);background:rgba(0,0,0,0.28);padding:7px;border-radius:6px;">0% = Mono • 100% = Original • 125% = Escena amplia holografica.</div>
+        </div>
+        <div class="card" style="border-top:3px solid #f59e0b;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#f59e0b;">2. Color Analogico (Valvulas / Cinta)</h2><span style="font-size:0.71rem;color:var(--muted);">Impulso armonico FIR 96 kHz</span></div>
+            <button class="s-btn" id="fx-color-on" style="width:auto;padding:4px 12px;" onclick="toggleFxMod('color')">BYPASS</button>
+          </div>
+          <div>
+            <div class="dyn-row"><label>Caracter</label><select id="fx-color-mode" class="req-in"><option value="tube">Triodo Valvulas (Calidez)</option><option value="tape">Cinta Magnetica (Punch)</option></select><span>FIR</span></div>
+            <div class="dyn-row"><label>Drive / Calor</label><input type="range" id="fx-color-drive" min="0" max="100" step="5" value="35" oninput="updFxLabels()"><span id="lbl-color-drive">35 %</span></div>
+          </div>
+          <div style="font-size:0.71rem;color:var(--muted);background:rgba(0,0,0,0.28);padding:7px;border-radius:6px;">Suaviza grabaciones digitales frias sin latencia extra.</div>
+        </div>
+        <div class="card" style="border-top:3px solid #c084fc;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#c084fc;">3. Crossfeed Estereo / Auriculares</h2><span style="font-size:0.71rem;color:var(--muted);">Mezcla cruzada L-R natural</span></div>
+            <button class="s-btn" id="fx-cf-on" style="width:auto;padding:4px 12px;" onclick="toggleFxMod('cf')">BYPASS</button>
+          </div>
+          <div>
+            <div class="dyn-row"><label>Mezcla L-R</label><input type="range" id="fx-cf-amt" min="5" max="45" step="1" value="25" oninput="updFxLabels()"><span id="lbl-cf-amt">25 %</span></div>
+            <div style="margin-top:8px;"><button class="tab-btn active" style="width:100%;padding:8px;" onclick="saveFxRack()">Aplicar Add-ins DAW en CamillaDSP</button></div>
+          </div>
+          <div style="font-size:0.71rem;color:var(--muted);background:rgba(0,0,0,0.28);padding:7px;border-radius:6px;">Reduce la fatiga auditiva en grabaciones con separacion extrema.</div>
+        </div>
+        <div class="card" style="border-top:3px solid #4ade80;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#4ade80;">4. Plugins LV2 ARM64 (LSP / Zam)</h2><span id="lv2-count-lbl" style="font-size:0.71rem;color:var(--muted);">Plugins DAW instalados en Pi</span></div>
+            <button class="s-btn" style="width:auto;padding:4px 10px;" onclick="loadLv2Catalog()">↻ Escanear</button>
+          </div>
+          <select id="lv2-plugin-select" size="5" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #28354d;border-radius:6px;padding:6px;font-size:0.75rem;"></select>
+          <div style="font-size:0.7rem;color:var(--muted);">Host CLI activo: <code style="color:#4ade80;">jalv</code> + <code style="color:#4ade80;">lsp-plugins-lv2 / zam-plugins</code>.</div>
         </div>
       </div>
     </div>
