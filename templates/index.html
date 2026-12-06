@@ -230,14 +230,17 @@
       <div class="rtaeq-box">
         <canvas id="studioRtaCanvas" width="1100" height="165"></canvas>
       </div>
-      <div class="rtaeq-box">
+      <div class="rtaeq-box" id="studio-peq-box">
         <canvas id="studioEqCanvas" width="1100" height="230"></canvas>
+      </div>
+      <div class="rtaeq-box" id="studio-geq-box" style="display:none;padding:10px 14px 10px 42px;height:242px;">
+        <div id="studio-geq-sliders" class="geq30-grid"></div>
       </div>
       <div class="rtaeq-bottom">
         <div class="rtaeq-toolbar">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;" id="studio-ch-tabs"></div>
           <div style="display:flex;align-items:center;gap:8px;">
-            <button class="tab-btn" onclick="studioAddBand()">+ Añadir Filtro</button>
+            <div style="display:flex;gap:4px;background:rgba(0,0,0,0.35);padding:2px;border-radius:6px;border:1px solid var(--border);"><button class="s-btn on" id="btn-eqmode-peq" style="width:auto;padding:4px 9px;" onclick="setStudioEqMode('peq')">Paramétrico</button><button class="s-btn" id="btn-eqmode-geq" style="width:auto;padding:4px 9px;" onclick="setStudioEqMode('geq')">Gráfico 30 Bandas</button></div><button class="tab-btn" id="btn-studio-add" onclick="studioAddBand()">+ Añadir Filtro</button><button class="tab-btn" id="btn-studio-flat" style="display:none;" onclick="resetStudioGeq()">Plano (0 dB)</button>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--muted);cursor:pointer;"><input type="checkbox" id="studio-auto-apply" checked style="accent-color:var(--accent);">Auto-Aplicar</label><button class="tab-btn active" onclick="studioSavePeq()">Aplicar en CamillaDSP</button><span id="studio-msg" style="font-size:0.75rem;color:var(--accent);"></span>
           </div>
         </div>

@@ -929,7 +929,7 @@ async function initRtaEqTab() {
   }
   bindStudioEqEvents(); renderStudioBands();
 }
-function selectStudioCh(ch) {
+function selectStudioCh(ch) { if (studioEqMode==='geq') setTimeout(() => { syncGeqFromBands(); renderStudioGeq(); }, 10);
   studioActiveCh = ch; studioSelBand = 0;
   for (let c = 0; c < stripNames.length; c++) { const b = document.getElementById("st-tab-" + c); if (b) b.classList.toggle("active", c === ch); }
   renderStudioBands();
@@ -1927,4 +1927,84 @@ function renderMonProCanvases() {
     });
   }
   drawMonProMain();
+}
+
+
+let studioEqMode = "peq";
+let studioGeqGains = {0:new Array(30).fill(0),1:new Array(30).fill(0),2:new Array(30).fill(0),3:new Array(30).fill(0),4:new Array(30).fill(0),5:new Array(30).fill(0),6:new Array(30).fill(0),7:new Array(30).fill(0)};
+
+function setStudioEqMode(mode) {
+  studioEqMode = mode;
+  document.getElementById("btn-eqmode-peq").classList.toggle("on", mode === "peq");
+  document.getElementById("btn-eqmode-geq").classList.toggle("on", mode === "geq");
+  document.getElementById("studio-peq-box").style.display = mode === "peq" ? "block" : "none";
+  document.getElementById("studio-geq-box").style.display = mode === "geq" ? "block" : "none";
+  document.getElementById("btn-studio-add").style.display = mode === "peq" ? "inline-block" : "none";
+  document.getElementById("btn-studio-flat").style.display = mode === "geq" ? "inline-block" : "none";
+  if (mode === "geq") {
+    syncGeqFromBands();
+    renderStudioGeq();
+  } else {
+    renderStudioBands();
+  }
+}
+
+function syncGeqFromBands() {
+  const arr = studioAllBands[studioActiveCh] || [];
+  const gains = new Array(30).fill(0);
+  arr.forEach(b => {
+    if (b.type === "Peaking") {
+      let bestIdx = 0, bestDiff = 1e9;
+      isoFreqs31.forEach((f, i) => {
+        const d = Math.abs(Math.log2(f / b.freq));
+        if (d < bestDiff) { bestDiff = d; bestIdx = i; }
+      });
+      if (bestDiff < 0.16) gains[bestIdx] = Math.max(-12, Math.min(12, Number(b.gain) || 0));
+    }
+  });
+  studioGeqGains[studioActiveCh] = gains;
+}
+
+function renderStudioGeq() {
+  const wrap = document.getElementById("studio-geq-sliders");
+  if (!wrap) return;
+  const gains = studioGeqGains[studioActiveCh] || new Array(30).fill(0);
+  wrap.innerHTML = isoFreqs31.map((f, idx) => {
+    const g = gains[idx] || 0;
+    const lbl = f >= 1000 ? (f / 1000) + "k" : String(f);
+    return `<div class="geq-col">
+      <span class="geq-val" id="geq-v-${idx}">${g === 0 ? "0" : (g > 0 ? "+" + g.toFixed(1) : g.toFixed(1))}</span>
+      <div class="geq-fader-wrap">
+        <input type="range" class="geq-fader" min="-12" max="12" step="0.5" value="${g}" oninput="onGeqSlide(${idx}, this.value)">
+      </div>
+      <span class="geq-lbl">${lbl}</span>
+    </div>`;
+  }).join("");
+}
+
+function onGeqSlide(idx, val) {
+  const g = parseFloat(val) || 0;
+  studioGeqGains[studioActiveCh][idx] = g;
+  const vEl = document.getElementById("geq-v-" + idx);
+  if (vEl) vEl.innerText = g === 0 ? "0" : (g > 0 ? "+" + g.toFixed(1) : g.toFixed(1));
+  pushGeqToBands();
+}
+
+function resetStudioGeq() {
+  studioGeqGains[studioActiveCh] = new Array(30).fill(0);
+  renderStudioGeq();
+  pushGeqToBands();
+}
+
+function pushGeqToBands() {
+  const gains = studioGeqGains[studioActiveCh];
+  const bands = [];
+  gains.forEach((g, idx) => {
+    if (Math.abs(g) >= 0.1) {
+      bands.push({type: "Peaking", freq: isoFreqs31[idx], gain: g, q: 4.32});
+    }
+  });
+  studioAllBands[studioActiveCh] = bands;
+  renderStudioBands();
+  scheduleStudioAutoSave();
 }

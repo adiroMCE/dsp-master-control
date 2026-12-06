@@ -39,7 +39,7 @@ const DSP_MANUAL_CHAPTERS = [
     summary: "Analizador RTA ISO 1/3 octava alineado verticalmente con el editor paramétrico.",
     svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="12" width="572" height="34" rx="5" fill="#0f172a" stroke="#2dd4bf"/><text x="300" y="33" fill="#2dd4bf" font-size="9.5" font-weight="bold" text-anchor="middle">ANALIZADOR RTA 31 BANDAS ISO (25 Hz — 20 kHz)</text><rect x="14" y="52" width="572" height="36" rx="5" fill="#0f172a" stroke="#818cf8"/><text x="300" y="74" fill="#a5b4fc" font-size="9.5" font-weight="bold" text-anchor="middle">CURVA PEQ ARRASTRABLE ALINEADA EN Hz (Auto-Aplicar en vivo)</text></svg>`,
     steps: [
-      "<strong>Correspondencia Vertical 1:1:</strong> Cada barra LED coincide en frecuencia exacta con el nodo inferior.",
+      "<strong>EQ Gráfico 30 Bandas (1/3 Octava):</strong> Pulsa el botón <em>Gráfico 30 Bandas</em> en la barra central para sustituir la gráfica por 30 faders verticales clásicos (25 Hz a 20 kHz) alineados columna a columna bajo el analizador.<br>• <strong>Correspondencia Vertical 1:1:</strong> Cada barra LED coincide en frecuencia exacta con el nodo inferior.",
       "<strong>Auto-Aplicar:</strong> Al soltar un punto en la gráfica se envía al instante a CamillaDSP."
     ,
       "<strong>💡 Consejo Práctico — Cortar antes que realzar:</strong> Es mucho más limpio atenuar picos de sala (-3 a -10 dB) que intentar rellenar valles profundos con ganancia positiva (que exige mucha potencia al amplificador y al driver)."]
