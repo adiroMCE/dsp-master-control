@@ -2139,7 +2139,7 @@ function switchRackBank(bank) {
   document.getElementById("rack-bank-dyn").style.display = bank === "dyn" ? "grid" : "none";
   document.getElementById("rack-bank-daw").style.display = bank === "daw" ? "grid" : "none";
   if (document.getElementById("rack-bank-mat")) document.getElementById("rack-bank-mat").style.display = bank === "mat" ? "block" : "none";
-  if (bank === "mat") loadRoutingMatrix();
+  if (bank === "mat") { renderRoutingMatrix(); loadRoutingMatrix(); }
   if (bank === "daw") { loadFxRack(); }
 }
 function toggleFxMod(m) {
