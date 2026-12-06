@@ -2008,3 +2008,71 @@ function pushGeqToBands() {
   renderStudioBands();
   scheduleStudioAutoSave();
 }
+
+
+let dynActive = {sub: false, comp: false, gate: false, loud: false};
+
+function toggleDynModule(mod) {
+  dynActive[mod] = !dynActive[mod];
+  const btn = document.getElementById("dyn-" + mod + "-on");
+  if (btn) {
+    btn.classList.toggle("on", dynActive[mod]);
+    btn.innerText = dynActive[mod] ? "ACTIVO" : "BYPASS";
+  }
+  saveDynamics();
+}
+
+function updDynLabels() {
+  const g = id => document.getElementById(id);
+  if (!g("dyn-sub-freq")) return;
+  g("lbl-sub-freq").innerText = g("dyn-sub-freq").value + " Hz";
+  g("lbl-comp-thr").innerText = Number(g("dyn-comp-thr").value).toFixed(1) + " dB";
+  g("lbl-comp-rat").innerText = Number(g("dyn-comp-rat").value).toFixed(1) + " : 1";
+  g("lbl-comp-att").innerText = g("dyn-comp-att").value + " ms";
+  g("lbl-comp-rel").innerText = g("dyn-comp-rel").value + " ms";
+  g("lbl-comp-mak").innerText = "+" + Number(g("dyn-comp-mak").value).toFixed(1) + " dB";
+  g("lbl-gate-thr").innerText = g("dyn-gate-thr").value + " dB";
+  g("lbl-gate-att").innerText = g("dyn-gate-att").value + " dB";
+  g("lbl-gate-attk").innerText = g("dyn-gate-attk").value + " ms";
+  g("lbl-gate-rel").innerText = g("dyn-gate-rel").value + " ms";
+  g("lbl-loud-ref").innerText = g("dyn-loud-ref").value + " dB";
+  g("lbl-loud-low").innerText = "+" + Number(g("dyn-loud-low").value).toFixed(1) + " dB";
+  g("lbl-loud-high").innerText = "+" + Number(g("dyn-loud-high").value).toFixed(1) + " dB";
+}
+
+async function loadDynamics() {
+  try {
+    const r = await fetch("/api/dynamics"), d = await r.json();
+    if (!d.ok) return;
+    const g = id => document.getElementById(id);
+    dynActive = {sub: d.subsonic.on, comp: d.comp.on, gate: d.gate.on, loud: d.loudness.on};
+    ["sub","comp","gate","loud"].forEach(m => {
+      const b = g("dyn-"+m+"-on");
+      if (b) { b.classList.toggle("on", dynActive[m]); b.innerText = dynActive[m] ? "ACTIVO" : "BYPASS"; }
+    });
+    g("dyn-sub-freq").value = d.subsonic.freq; g("dyn-sub-order").value = d.subsonic.order;
+    g("dyn-comp-thr").value = d.comp.threshold; g("dyn-comp-rat").value = d.comp.ratio;
+    g("dyn-comp-att").value = d.comp.attack; g("dyn-comp-rel").value = d.comp.release;
+    g("dyn-comp-mak").value = d.comp.makeup; g("dyn-comp-clip").checked = d.comp.soft_clip;
+    g("dyn-gate-thr").value = d.gate.threshold; g("dyn-gate-att").value = d.gate.attenuation;
+    g("dyn-gate-attk").value = d.gate.attack; g("dyn-gate-rel").value = d.gate.release;
+    g("dyn-loud-ref").value = d.loudness.ref_level; g("dyn-loud-low").value = d.loudness.low_boost; g("dyn-loud-high").value = d.loudness.high_boost;
+    updDynLabels();
+  } catch (e) {}
+}
+
+async function saveDynamics() {
+  const g = id => document.getElementById(id);
+  const msg = g("dyn-msg");
+  if (msg) msg.innerText = "Aplicando procesadores...";
+  const payload = {
+    subsonic: {on: dynActive.sub, freq: g("dyn-sub-freq").value, order: g("dyn-sub-order").value},
+    comp: {on: dynActive.comp, threshold: g("dyn-comp-thr").value, ratio: g("dyn-comp-rat").value, attack: g("dyn-comp-att").value, release: g("dyn-comp-rel").value, makeup: g("dyn-comp-mak").value, soft_clip: g("dyn-comp-clip").checked},
+    gate: {on: dynActive.gate, threshold: g("dyn-gate-thr").value, attenuation: g("dyn-gate-att").value, attack: g("dyn-gate-attk").value, release: g("dyn-gate-rel").value},
+    loudness: {on: dynActive.loud, ref_level: g("dyn-loud-ref").value, low_boost: g("dyn-loud-low").value, high_boost: g("dyn-loud-high").value}
+  };
+  const r = await fetch("/api/dynamics", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
+  const d = await r.json();
+  if (msg) msg.innerText = d.ok ? "✓ Procesadores aplicados en CamillaDSP" : ("Error: " + d.error);
+  setTimeout(() => { if (msg && msg.innerText.startsWith("✓")) msg.innerText = ""; }, 2000);
+}

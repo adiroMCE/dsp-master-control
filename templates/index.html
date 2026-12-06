@@ -10,7 +10,7 @@
   <div class="tabs">
     <button class="tab-btn focusable active" onclick="openTab('escucha',this)">1. ESCUCHA</button>
     <button class="tab-btn focusable" onclick="openTab('sistema',this)">2. RUTEO / VIAS</button>
-    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">4. ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">5. CROSSOVER</button><button class="tab-btn" onclick="openTab('roomeq', this); drawRoomEqChart(); refreshUsbMics();">6. ROOM EQ</button><button class="tab-btn" onclick="openTab('monpro', this); initMonProTab();">7. MONITOR PRO</button><button class="tab-btn" onclick="openTab('config', this); renderDriverLimits(); renderFullManualInConfig('roomeq');">8. CONFIG</button>
+    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">4. ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">5. CROSSOVER</button><button class="tab-btn" onclick="openTab('roomeq', this); drawRoomEqChart(); refreshUsbMics();">6. ROOM EQ</button><button class="tab-btn" onclick="openTab('monpro', this); initMonProTab();">7. MONITOR PRO</button><button class="tab-btn" onclick="openTab('dynpro', this); loadDynamics();">8. DINAMICA PRO</button><button class="tab-btn" onclick="openTab('config', this); renderDriverLimits(); renderFullManualInConfig('roomeq');">9. CONFIG</button>
   </div>
   <div style="display:flex;align-items:center;gap:16px;">
     <div class="telemetry" id="telemetry">DSP: --</div>
@@ -159,6 +159,85 @@
       </div>
       <div class="rtaeq-box" style="flex:1;display:flex;align-items:center;">
         <canvas id="monProMainCanvas" width="1100" height="260" style="width:100%;height:260px;display:block;"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-dynpro" class="tab-content">
+    <div style="display:flex;flex-direction:column;gap:10px;flex:1;">
+      <div style="display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 14px;">
+        <div>
+          <h2 style="margin:0;">Procesadores Dinámicos y Protección de Estudio (Bus Estéreo)</h2>
+          <span style="font-size:0.74rem;color:var(--muted);">Cadena previa al crossover: Subsónico → Expansor/Gate → Compresor Maestro → Loudness Fisiológico</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span id="dyn-msg" style="font-size:0.76rem;color:var(--accent);"></span>
+          <button class="tab-btn active" onclick="saveDynamics()">Aplicar en CamillaDSP</button>
+        </div>
+      </div>
+
+      <div class="dyn4-grid">
+        <!-- 1. Subsonico -->
+        <div class="card" style="justify-content:space-between;border-top:3px solid #f87171;">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <h2 style="color:#f87171;">1. Filtro Subsónico</h2>
+              <button class="s-btn" id="dyn-sub-on" style="width:auto;padding:4px 10px;" onclick="toggleDynModule('sub')">BYPASS</button>
+            </div>
+            <p style="font-size:0.73rem;color:var(--muted);margin-bottom:10px;">Corta retumbes infrasónicos y excursiones peligrosas del cono bajo 30 Hz.</p>
+            <div class="dyn-row"><label>Corte HPF (Hz)</label><input type="range" id="dyn-sub-freq" min="15" max="45" step="1" value="22" oninput="updDynLabels()"><span id="lbl-sub-freq">22 Hz</span></div>
+            <div class="dyn-row"><label>Pendiente</label><select id="dyn-sub-order" class="req-in"><option value="2">12 dB/oct</option><option value="4" selected>24 dB/oct</option><option value="6">36 dB/oct</option><option value="8">48 dB/oct</option></select><span>BW</span></div>
+          </div>
+          <div style="font-size:0.7rem;color:var(--muted);background:rgba(0,0,0,0.25);padding:6px;border-radius:6px;">Ideal para vinilo y bass-reflex sin filtro pasa-alto.</div>
+        </div>
+
+        <!-- 2. Compresor Maestro -->
+        <div class="card" style="justify-content:space-between;border-top:3px solid #38bdf8;">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <h2 style="color:#38bdf8;">2. Compresor / Noche</h2>
+              <button class="s-btn" id="dyn-comp-on" style="width:auto;padding:4px 10px;" onclick="toggleDynModule('comp')">BYPASS</button>
+            </div>
+            <div class="dyn-row"><label>Threshold</label><input type="range" id="dyn-comp-thr" min="-40" max="0" step="0.5" value="-18" oninput="updDynLabels()"><span id="lbl-comp-thr">-18.0 dB</span></div>
+            <div class="dyn-row"><label>Ratio</label><input type="range" id="dyn-comp-rat" min="1.2" max="12" step="0.2" value="2.5" oninput="updDynLabels()"><span id="lbl-comp-rat">2.5 : 1</span></div>
+            <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-comp-att" min="1" max="100" step="1" value="15" oninput="updDynLabels()"><span id="lbl-comp-att">15 ms</span></div>
+            <div class="dyn-row"><label>Release</label><input type="range" id="dyn-comp-rel" min="20" max="500" step="10" value="120" oninput="updDynLabels()"><span id="lbl-comp-rel">120 ms</span></div>
+            <div class="dyn-row"><label>Makeup Gain</label><input type="range" id="dyn-comp-mak" min="0" max="12" step="0.5" value="2.0" oninput="updDynLabels()"><span id="lbl-comp-mak">+2.0 dB</span></div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:#cbd5e1;margin-top:6px;cursor:pointer;"><input type="checkbox" id="dyn-comp-clip" checked style="accent-color:#38bdf8;">Soft-Clip Limitador 0 dBFS</label>
+          </div>
+          <div style="font-size:0.7rem;color:var(--muted);background:rgba(0,0,0,0.25);padding:6px;border-radius:6px;">Controla picos dinámicos en cine o escucha nocturna.</div>
+        </div>
+
+        <!-- 3. Expansor / Noise Gate -->
+        <div class="card" style="justify-content:space-between;border-top:3px solid #4ade80;">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <h2 style="color:#4ade80;">3. Expansor / Gate</h2>
+              <button class="s-btn" id="dyn-gate-on" style="width:auto;padding:4px 10px;" onclick="toggleDynModule('gate')">BYPASS</button>
+            </div>
+            <p style="font-size:0.73rem;color:var(--muted);margin-bottom:10px;">Atenúa el ruido de fondo en pausas y pasajes muy silenciosos.</p>
+            <div class="dyn-row"><label>Threshold</label><input type="range" id="dyn-gate-thr" min="-85" max="-30" step="1" value="-62" oninput="updDynLabels()"><span id="lbl-gate-thr">-62 dB</span></div>
+            <div class="dyn-row"><label>Atenuación</label><input type="range" id="dyn-gate-att" min="-60" max="0" step="1" value="-24" oninput="updDynLabels()"><span id="lbl-gate-att">-24 dB</span></div>
+            <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-gate-attk" min="1" max="100" step="1" value="10" oninput="updDynLabels()"><span id="lbl-gate-attk">10 ms</span></div>
+            <div class="dyn-row"><label>Release</label><input type="range" id="dyn-gate-rel" min="30" max="600" step="10" value="180" oninput="updDynLabels()"><span id="lbl-gate-rel">180 ms</span></div>
+          </div>
+          <div style="font-size:0.7rem;color:var(--muted);background:rgba(0,0,0,0.25);padding:6px;border-radius:6px;">Fondo negro absoluto entre pistas.</div>
+        </div>
+
+        <!-- 4. Loudness Fisiologico -->
+        <div class="card" style="justify-content:space-between;border-top:3px solid #fbbf24;">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <h2 style="color:#fbbf24;">4. Loudness ISO</h2>
+              <button class="s-btn" id="dyn-loud-on" style="width:auto;padding:4px 10px;" onclick="toggleDynModule('loud')">BYPASS</button>
+            </div>
+            <p style="font-size:0.73rem;color:var(--muted);margin-bottom:10px;">Compensación Fletcher-Munson automática según el volumen maestro.</p>
+            <div class="dyn-row"><label>Nivel Ref.</label><input type="range" id="dyn-loud-ref" min="-45" max="-10" step="1" value="-25" oninput="updDynLabels()"><span id="lbl-loud-ref">-25 dB</span></div>
+            <div class="dyn-row"><label>Realce Graves</label><input type="range" id="dyn-loud-low" min="0" max="10" step="0.5" value="5.0" oninput="updDynLabels()"><span id="lbl-loud-low">+5.0 dB</span></div>
+            <div class="dyn-row"><label>Realce Agudos</label><input type="range" id="dyn-loud-high" min="0" max="10" step="0.5" value="3.5" oninput="updDynLabels()"><span id="lbl-loud-high">+3.5 dB</span></div>
+          </div>
+          <div style="font-size:0.7rem;color:var(--muted);background:rgba(0,0,0,0.25);padding:6px;border-radius:6px;">Mantiene cuerpo y aire cuando escuchas a bajo volumen.</div>
+        </div>
       </div>
     </div>
   </section>

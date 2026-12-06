@@ -617,3 +617,137 @@ def system_topology():
             c.disconnect()
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 200
+
+@dsp_bp.route("/api/dynamics", methods=("GET", "POST"))
+def system_dynamics():
+    c = None
+    try:
+        c = get_cdsp()
+        try:
+            cfg = c.config.active()
+            filters = cfg.setdefault("filters", {})
+            procs = cfg.get("processors")
+            if not isinstance(procs, dict):
+                procs = {}
+                cfg["processors"] = procs
+            pipeline = cfg.setdefault("pipeline", [])
+
+            if request.method == "GET":
+                sub_f = filters.get("subsonic_hpf", {}).get("parameters", {})
+                comp_p = procs.get("master_comp", {}).get("parameters", {})
+                gate_p = procs.get("master_gate", {}).get("parameters", {})
+                loud_p = procs.get("master_loudness", {}).get("parameters", {})
+
+                sub_on = any(isinstance(s, dict) and s.get("type") == "Filter" and "subsonic_hpf" in s.get("names", []) for s in pipeline)
+                comp_on = any(isinstance(s, dict) and s.get("type") == "Processor" and s.get("name") == "master_comp" for s in pipeline)
+                gate_on = any(isinstance(s, dict) and s.get("type") == "Processor" and s.get("name") == "master_gate" for s in pipeline)
+                loud_on = any(isinstance(s, dict) and s.get("type") == "Processor" and s.get("name") == "master_loudness" for s in pipeline)
+
+                return jsonify({
+                    "ok": True,
+                    "subsonic": {"on": sub_on, "freq": sub_f.get("freq", 22.0), "order": sub_f.get("order", 4)},
+                    "comp": {
+                        "on": comp_on,
+                        "threshold": comp_p.get("threshold", -18.0),
+                        "ratio": comp_p.get("factor", 2.5),
+                        "attack": comp_p.get("attack", 15.0),
+                        "release": comp_p.get("release", 120.0),
+                        "makeup": comp_p.get("makeup_gain", 2.0),
+                        "soft_clip": comp_p.get("soft_clip", True),
+                    },
+                    "gate": {
+                        "on": gate_on,
+                        "threshold": gate_p.get("threshold", -62.0),
+                        "attenuation": gate_p.get("attenuation", -24.0),
+                        "attack": gate_p.get("attack", 10.0),
+                        "release": gate_p.get("release", 180.0),
+                    },
+                    "loudness": {
+                        "on": loud_on,
+                        "ref_level": loud_p.get("reference_level", -25.0),
+                        "low_boost": loud_p.get("low_boost", 5.0),
+                        "high_boost": loud_p.get("high_boost", 3.5),
+                    }
+                }), 200
+
+            data = request.get_json(silent=True) or {}
+            sub = data.get("subsonic", {})
+            comp = data.get("comp", {})
+            gate = data.get("gate", {})
+            loud = data.get("loudness", {})
+
+            # 1. Filtro Subsonico
+            filters["subsonic_hpf"] = {
+                "type": "BiquadCombo",
+                "parameters": {
+                    "type": "ButterworthHighpass",
+                    "freq": max(12.0, min(60.0, float(sub.get("freq", 22.0)))),
+                    "order": int(sub.get("order", 4)) if int(sub.get("order", 4)) in (2, 4, 6, 8) else 4,
+                }
+            }
+
+            # 2. Compresor Maestro
+            procs["master_comp"] = {
+                "type": "Compressor",
+                "parameters": {
+                    "channels": 2,
+                    "monitor_channels": [0, 1],
+                    "process_channels": [0, 1],
+                    "attack": max(0.5, min(200.0, float(comp.get("attack", 15.0)))),
+                    "release": max(10.0, min(1000.0, float(comp.get("release", 120.0)))),
+                    "threshold": max(-50.0, min(0.0, float(comp.get("threshold", -18.0)))),
+                    "factor": max(1.0, min(20.0, float(comp.get("ratio", 2.5)))),
+                    "makeup_gain": max(-6.0, min(18.0, float(comp.get("makeup", 2.0)))),
+                    "soft_clip": bool(comp.get("soft_clip", True)),
+                }
+            }
+
+            # 3. Expansor / NoiseGate
+            procs["master_gate"] = {
+                "type": "NoiseGate",
+                "parameters": {
+                    "channels": 2,
+                    "monitor_channels": [0, 1],
+                    "process_channels": [0, 1],
+                    "attack": max(0.5, min(200.0, float(gate.get("attack", 10.0)))),
+                    "release": max(10.0, min(1000.0, float(gate.get("release", 180.0)))),
+                    "threshold": max(-90.0, min(-20.0, float(gate.get("threshold", -62.0)))),
+                    "attenuation": max(-80.0, min(0.0, float(gate.get("attenuation", -24.0)))),
+                }
+            }
+
+            # 4. Loudness Fisiologico
+            procs["master_loudness"] = {
+                "type": "Loudness",
+                "parameters": {
+                    "reference_level": max(-50.0, min(-5.0, float(loud.get("ref_level", -25.0)))),
+                    "low_boost": max(0.0, min(12.0, float(loud.get("low_boost", 5.0)))),
+                    "high_boost": max(0.0, min(12.0, float(loud.get("high_boost", 3.5)))),
+                }
+            }
+
+            # Reconstruir pasos previos al Mixer en el pipeline
+            clean_pipe = [
+                s for s in pipeline
+                if not (isinstance(s, dict) and (
+                    (s.get("type") == "Filter" and s.get("names") == ["subsonic_hpf"]) or
+                    (s.get("type") == "Processor" and s.get("name") in ("master_comp", "master_gate", "master_loudness"))
+                ))
+            ]
+            pre_steps = []
+            if sub.get("on"):
+                pre_steps.append({"type": "Filter", "channels":, "names": ["subsonic_hpf"]})
+            if gate.get("on"):
+                pre_steps.append({"type": "Processor", "name": "master_gate"})
+            if comp.get("on"):
+                pre_steps.append({"type": "Processor", "name": "master_comp"})
+            if loud.get("on"):
+                pre_steps.append({"type": "Processor", "name": "master_loudness"})
+
+            cfg["pipeline"] = pre_steps + clean_pipe
+            c.config.set_active(cfg)
+            return jsonify({"ok": True}), 200
+        finally:
+            c.disconnect()
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 200

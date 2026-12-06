@@ -67,6 +67,17 @@ const DSP_MANUAL_CHAPTERS = [
     ]
   },
   {
+    id: "dynpro", num: "Cap. 8", title: "8. DINÁMICA PRO — Subsónico, Compresor, Gate y Loudness",
+    summary: "Procesadores dinámicos de estudio previos al crossover: filtro subsónico, compresor maestro, expansor/gate y loudness ISO.",
+    svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><text x="300" y="34" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">CADENA DINÁMICA ESTÉREO PREVIA AL CROSSOVER</text><text x="300" y="62" fill="#e2e8f0" font-size="9" text-anchor="middle">1. Subsónico HPF  →  2. Expansor / NoiseGate  →  3. Compresor + Soft-Clip  →  4. Loudness ISO</text></svg>`,
+    steps: [
+      "<strong>1. Filtro Subsónico:</strong> Corta frecuencias infrasónicas (15–45 Hz) para proteger los woofers frente a retumbes o discos de vinilo alabeados.",
+      "<strong>2. Compresor / Modo Noche:</strong> Reduce el rango dinámico en películas o escucha nocturna para oír diálogos y detalles sin despertar a nadie.",
+      "<strong>3. Expansor / Gate:</strong> Atenúa el ruido de fondo en pasajes muy silenciosos.",
+      "<strong>4. Loudness ISO:</strong> Compensa automáticamente la pérdida de sensibilidad del oído en graves y agudos a bajo volumen."
+    ]
+  },
+  {
     id: "config", num: "Cap. 6", title: "7. CONFIG — Topología 2/3/4 Vías, Protección y Manual",
     summary: "Selector de arquitectura DAC8x (4, 6 u 8 canales), límites seguros por driver y guía completa.",
     svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="16" y="12" width="568" height="32" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="300" y="32" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">SELECTOR DE TOPOLOGÍA: 2 VÍAS (4ch) • 3 VÍAS (6ch) • 4 VÍAS (8ch)</text><rect x="16" y="50" width="568" height="34" rx="6" fill="#1e293b" stroke="#f87171"/><text x="300" y="71" fill="#f87171" font-size="10" font-weight="bold" text-anchor="middle">PROTECCIÓN DE DRIVERS: Topes Min Hz / Max Hz infranqueables por vía</text></svg>`,
@@ -142,6 +153,7 @@ function openActiveTabHelp() {
     "tab-rtaeq": "rtaeq",
     "tab-xover3": "crossover",
     "tab-monpro": "monpro",
+    "tab-dynpro": "dynpro",
     "tab-config": "config",
     "tab-roomeq": "roomeq"
   };
