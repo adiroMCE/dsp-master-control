@@ -734,9 +734,9 @@ def api_fx_lv2_host():
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
             time.sleep(0.6)
 
-        subprocess.Popen(["alsa_in", "-j", "Roon_In", "-d", "hw:Loopback,1,0", "-r", "96000", "-p", "512", "-c", "2"],
+        subprocess.Popen(["zita-a2j", "-j", "Roon_In", "-d", "hw:Loopback,1,0", "-r", "96000", "-p", "512", "-c", "2"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
-        subprocess.Popen(["alsa_out", "-j", "Camilla_Out", "-d", "hw:Loopback,0,2", "-r", "96000", "-p", "512", "-c", "2"],
+        subprocess.Popen(["zita-j2a", "-j", "Camilla_Out", "-d", "hw:Loopback,0,2", "-r", "96000", "-p", "512", "-c", "2"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
 
         jalv_bin = next((b for b in ["jalv.gtk3", "jalv.qt5", "jalv"] if shutil.which(b)), "jalv")
