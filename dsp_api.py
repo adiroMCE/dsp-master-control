@@ -647,3 +647,48 @@ def api_fx_lv2_list():
                 seen.add(bname)
                 plugins.append({"uri": uri, "name": f"{bname} ({base.split('/')[-2]})"})
     return jsonify({"ok": True, "count": len(plugins), "plugins": plugins})
+
+
+@dsp_bp.route("/api/fx_rack/lv2_host", methods=["GET", "POST"])
+def api_fx_lv2_host():
+    import subprocess, shutil
+    action = "status"
+    uri = ""
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        action = data.get("action", "status")
+        uri = (data.get("uri") or "").strip()
+
+    def get_running():
+        try:
+            out = subprocess.check_output(["pgrep", "-af", "jalv"], text=True).strip()
+            lines = [l for l in out.splitlines() if "pgrep" not in l]
+            return lines[0] if lines else ""
+        except Exception:
+            return ""
+
+    if action == "stop":
+        subprocess.run(["pkill", "-f", "jalv"], stderr=subprocess.DEVNULL)
+        return jsonify({"ok": True, "running": False, "info": "Host LV2 detenido"})
+
+    if action == "start":
+        if not uri:
+            return jsonify({"ok": False, "error": "Selecciona primero un plugin LV2"})
+        subprocess.run(["pkill", "-f", "jalv"], stderr=subprocess.DEVNULL)
+        env = dict(os.environ)
+        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+        cmd = ["pw-jack", "jalv", uri] if shutil.which("pw-jack") else ["jalv", uri]
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env, start_new_session=True)
+            import time
+            time.sleep(0.6)
+            if proc.poll() is not None:
+                err = (proc.stderr.read() or b"").decode("utf-8", errors="ignore").strip().splitlines()
+                msg = err[-1] if err else "jalv requiere servidor JACK/PipeWire activo (tu sistema usa ALSA directo)"
+                return jsonify({"ok": False, "running": False, "error": msg})
+            return jsonify({"ok": True, "running": True, "info": f"Activo PID {proc.pid}: {uri.split('/')[-1]}"})
+        except Exception as e:
+            return jsonify({"ok": False, "running": False, "error": str(e)})
+
+    cur = get_running()
+    return jsonify({"ok": True, "running": bool(cur), "info": f"En ejecución: {cur}" if cur else "Host LV2 en espera"})

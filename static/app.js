@@ -2179,13 +2179,43 @@ async function loadLv2Catalog() {
     const r = await fetch("/api/fx_rack/lv2_list"), d = await r.json();
     if (d.ok) {
       if (lbl) lbl.innerText = `${d.count} plugins/bundles LV2 ARM64 detectados`;
-      sel.innerHTML = d.count
-        ? d.plugins.map(p => `<option value="${p.uri}">${p.name}</option>`).join("")
-        : `<option value="">Sin plugins LV2 instalados (instala lsp-plugins-lv2 o zam-plugins)</option>`;
+      allLv2Plugins = d.plugins || []; filterLv2Catalog(); controlLv2Host("status");
     } else if (lbl) {
       lbl.innerText = "Error escaneando LV2";
     }
   } catch (e) {
     if (lbl) lbl.innerText = "Error de conexión con backend LV2";
+  }
+}
+
+
+let allLv2Plugins = [];
+function renderLv2Options(list) {
+  const sel = document.getElementById("lv2-plugin-select");
+  if (!sel) return;
+  sel.innerHTML = list.length
+    ? list.map(p => `<option value="${p.uri}">${p.name}</option>`).join("")
+    : `<option value="">Sin coincidencias para ese filtro</option>`;
+}
+function filterLv2Catalog() {
+  const q = (document.getElementById("lv2-search-input")?.value || "").toLowerCase().trim();
+  const filtered = q ? allLv2Plugins.filter(p => p.name.toLowerCase().includes(q) || p.uri.toLowerCase().includes(q)) : allLv2Plugins;
+  renderLv2Options(filtered);
+}
+async function controlLv2Host(action) {
+  const st = document.getElementById("lv2-host-status");
+  const uri = document.getElementById("lv2-plugin-select")?.value || "";
+  if (st) st.innerText = action === "start" ? "Lanzando plugin LV2..." : "Consultando host...";
+  const opts = action === "status"
+    ? {method: "GET"}
+    : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action, uri})};
+  try {
+    const r = await fetch("/api/fx_rack/lv2_host", opts), d = await r.json();
+    if (st) {
+      st.style.color = d.ok ? (d.running ? "#4ade80" : "#94a3b8") : "#f87171";
+      st.innerText = d.ok ? d.info : ("⚠ " + d.error);
+    }
+  } catch (e) {
+    if (st) st.innerText = "Error de red con host LV2";
   }
 }
