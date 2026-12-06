@@ -723,7 +723,19 @@ async function updateAll() {
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
-      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms); if(typeof updateMonPro==='function' && monProSource==='dsp') updateMonPro(d.pb_rms, d.cap_rms); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
+      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms); if (Array.isArray(d.pb_rms) && monProSource === 'dsp') {
+    const lE = d.pb_rms.length >= 2 ? Math.max(0.02, (Math.max(d.pb_rms[0], d.pb_rms[1]) + 60) / 60) : 0.02;
+    const mE = d.pb_rms.length >= 4 ? Math.max(0.02, (Math.max(d.pb_rms[2], d.pb_rms[3]) + 60) / 60) : 0.02;
+    const hE = d.pb_rms.length >= 6 ? Math.max(0.02, (Math.max(d.pb_rms[4], d.pb_rms[5]) + 60) / 60) : 0.02;
+    for (let idx = 0; idx < 30; idx++) {
+      const base = idx < 9 ? lE : (idx < 21 ? mE : hE);
+      const mod = 0.62 + 0.38 * Math.sin(phaseAngle * (0.35 + idx * 0.11) + idx * 0.7);
+      const tSeg = Math.max(0.5, Math.min(14, base * mod * 14));
+      studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx] * 0.84 + tSeg * 0.16;
+      studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.12);
+    }
+  }
+  if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
@@ -1672,6 +1684,20 @@ function drawMonProMain() {
       ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 10, y); ctx.stroke();
       ctx.fillStyle = db === 0 ? "#86efac" : "#64748b"; ctx.fillText((db>0?"+":"")+db+"dB", 4, y + 3);
     });
+
+    // Envolvente espectral viva de la musica sonando (cian translucido)
+    ctx.beginPath();
+    ctx.moveTo(studioFreqToX(isoFreqs31[0], W), pH);
+    isoFreqs31.forEach((f, idx) => {
+      const x = studioFreqToX(f, W);
+      const norm = Math.max(0, Math.min(1, (studioRtaLevels[idx] || 0) / 14));
+      const y = pH - norm * (pH - 22);
+      ctx.lineTo(x, y);
+    });
+    ctx.lineTo(studioFreqToX(isoFreqs31[isoFreqs31.length - 1], W), pH);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+    ctx.fill();
 
     // Curva Fase Total (naranja punteada) y Magnitud Suma Total (blanca solida)
     ctx.save(); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.beginPath();
