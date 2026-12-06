@@ -1436,7 +1436,7 @@ function drawRoomEqChart() {
   });
   ctx.textAlign = "left";
   [-18,-12,-6,0,6,12,18].forEach(db => {
-    const y = ((18 - db) / 36) * pH;
+    const y = 14 + ((18 - db) / 36) * (pH - 22);
     ctx.strokeStyle = db === 0 ? "#475569" : "rgba(51,65,85,0.3)";
     ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 10, y); ctx.stroke();
     ctx.fillStyle = "#64748b"; ctx.fillText((db>0?"+":"")+db+"dB", 4, y + 3);
@@ -1447,7 +1447,7 @@ function drawRoomEqChart() {
     ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.beginPath();
     freqs.forEach((f, i) => {
       const x = 42 + (Math.log10(Math.max(20, Math.min(20000, f)) / 20) / 3) * (W - 56);
-      const y = Math.max(3, Math.min(pH - 3, ((18 - Math.max(-18, Math.min(18, arr[i]))) / 36) * pH));
+      const y = Math.max(3, Math.min(pH - 3, 14 + ((18 - Math.max(-18, Math.min(18, arr[i]))) / 36) * (pH - 22)));
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke(); ctx.restore();
