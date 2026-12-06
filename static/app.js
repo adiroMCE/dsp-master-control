@@ -1635,8 +1635,8 @@ function updateMonPro(pbRms, capRms) {
   specHistory.unshift([...studioRtaLevels]);
   if (specHistory.length > 65) specHistory.pop();
 
-  const rmsDb = Array.isArray(capRms) ? Math.max(capRms[0], capRms[1]) : -60;
-  const peakDb = Array.isArray(pbRms) && pbRms.length ? Math.min(0, Math.max(...pbRms) + 6.5) : rmsDb;
+  const rawRms = Array.isArray(capRms) ? Math.max(capRms[0], capRms[1]) : -90; const rmsDb = Math.max(-90, rawRms);
+  const peakDb = rmsDb <= -85 ? -90 : (Array.isArray(pbRms) && pbRms.length ? Math.max(-90, Math.min(0, Math.max(...pbRms) + 6.5)) : rmsDb);
   const crest = Math.max(0, peakDb - rmsDb);
   dynHistory.push({rms: rmsDb, peak: peakDb});
   if (dynHistory.length > 140) dynHistory.shift();
@@ -1667,7 +1667,7 @@ function drawMonProMain() {
     });
     ctx.textAlign = "left";
     [-18, -12, -6, 0, 6, 12].forEach(db => {
-      const y = ((12 - db) / 30) * pH;
+      const y = 12 + ((12 - db) / 30) * (pH - 16);
       ctx.strokeStyle = db === 0 ? "#4ade80" : "rgba(51,65,85,0.3)";
       ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 10, y); ctx.stroke();
       ctx.fillStyle = db === 0 ? "#86efac" : "#64748b"; ctx.fillText((db>0?"+":"")+db+"dB", 4, y + 3);
@@ -1703,7 +1703,7 @@ function drawMonProMain() {
         linSum += Math.pow(10, wayDb / 20);
       });
       const totDb = 20 * Math.log10(Math.max(1e-4, linSum));
-      const y = Math.max(3, Math.min(pH - 3, ((12 - Math.max(-18, Math.min(12, totDb))) / 30) * pH));
+      const y = Math.max(3, Math.min(pH - 3, 12 + ((12 - Math.max(-18, Math.min(12, totDb))) / 30) * (pH - 16)));
       if (px === 42) ctx.moveTo(px, y); else ctx.lineTo(px, y);
     }
     ctx.stroke();
