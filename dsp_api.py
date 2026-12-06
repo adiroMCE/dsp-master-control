@@ -730,3 +730,91 @@ def api_manual_tecnico():
     <body><div class="bar"><a class="btn" href="/api/manual_tecnico?download=1">⬇ Descargar MANUAL_TECNICO_ACUSTICO.md</a></div>
     <pre style="white-space:pre-wrap;font-family:inherit;">{txt}</pre></body></html>"""
     return Response(html, mimetype="text/html")
+
+
+@dsp_bp.route("/api/fx_rack/matrix", methods=["GET", "POST"])
+def api_fx_rack_matrix():
+    import json, glob, yaml, subprocess
+    mfile = Path("/home/diro/camilladsp/webapp/fx_routing_matrix.json")
+    default_matrix = {
+        "sub":   {"pre": True,  "w": False, "m": False, "t": False},
+        "comp":  {"pre": True,  "w": False, "m": False, "t": False},
+        "gate":  {"pre": True,  "w": False, "m": False, "t": False},
+        "loud":  {"pre": True,  "w": False, "m": False, "t": False},
+        "color": {"pre": True,  "w": False, "m": False, "t": False},
+        "tilt":  {"pre": True,  "w": False, "m": False, "t": False}
+    }
+    if request.method == "GET":
+        if mfile.exists():
+            try:
+                cur = json.loads(mfile.read_text(encoding="utf-8"))
+                for k, v in default_matrix.items():
+                    cur.setdefault(k, v)
+                return jsonify({"ok": True, "matrix": cur})
+            except Exception:
+                pass
+        return jsonify({"ok": True, "matrix": default_matrix})
+
+    data = request.get_json(silent=True) or {}
+    mat = data.get("matrix", default_matrix)
+    mfile.write_text(json.dumps(mat, indent=2), encoding="utf-8")
+
+    # Re-aplicar los filtros activos segun la matriz Pre / Post-Crossover en CamillaDSP
+    try:
+        st_file = Path("/home/diro/camilladsp/webapp/fx_rack_state.json")
+        st = json.loads(st_file.read_text(encoding="utf-8")) if st_file.exists() else {}
+
+        for ypath in glob.glob("/home/diro/camilladsp/configs/*.yml"):
+            cfg = yaml.safe_load(Path(ypath).read_text(encoding="utf-8")) or {}
+            filters = cfg.setdefault("filters", {})
+            pipeline = cfg.setdefault("pipeline", [])
+
+            # Limpiar pasos previos fx_* del pipeline
+            pipeline[:] = [s for s in pipeline if not (s.get("type") == "Filter" and any(n.startswith("fx_") for n in s.get("names", [])))]
+
+            # Localizar indice del Mixer (divide Pre-Crossover y Post-Crossover)
+            mixer_idx = next((i for i, s in enumerate(pipeline) if s.get("type") == "Mixer"), None)
+
+            # Agrupar nombres de filtros fx_* disponibles en el YAML por modulo
+            mod_filters = {
+                "color": [k for k in filters if k.startswith("fx_tube_") or k.startswith("fx_tape_")],
+                "tilt":  [k for k in filters if k.startswith("fx_tilt_") or k.startswith("fx_air_")],
+                "sub":   [k for k in filters if k.startswith("dyn_sub")],
+                "comp":  [k for k in filters if k.startswith("dyn_comp")],
+                "gate":  [k for k in filters if k.startswith("dyn_gate")],
+                "loud":  [k for k in filters if k.startswith("dyn_loud")],
+            }
+
+            pre_names = []
+            post_w, post_m, post_t = [], [], []
+            for mod, fnames in mod_filters.items():
+                if not fnames:
+                    continue
+                row = mat.get(mod, default_matrix.get(mod, {}))
+                if row.get("pre"): pre_names.extend(fnames)
+                if row.get("w"):   post_w.extend(fnames)
+                if row.get("m"):   post_m.extend(fnames)
+                if row.get("t"):   post_t.extend(fnames)
+
+            # Insertar pasos Post-Crossover (despues del Mixer)
+            insert_pos = (mixer_idx + 1) if mixer_idx is not None else len(pipeline)
+            for ch_list, names in [([0, 1], post_w), ([2, 3], post_m), ([4, 5], post_t)]:
+                if names:
+                    pipeline.insert(insert_pos, {"type": "Filter", "channels": ch_list, "names": names})
+                    insert_pos += 1
+
+            # Insertar paso Pre-Crossover (al inicio, sobre bus estereo)
+            if pre_names:
+                pipeline.insert(0, {"type": "Filter", "channels": [0, 1], "names": pre_names})
+
+            Path(ypath).write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+
+        try:
+            from camilladsp import CamillaClient
+            c = CamillaClient("127.0.0.1", 1234)
+            c.connect(); c.general.reload(); c.disconnect()
+        except Exception:
+            subprocess.run(["pkill", "-HUP", "camilladsp"], stderr=subprocess.DEVNULL)
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)})
