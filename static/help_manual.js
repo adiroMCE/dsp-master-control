@@ -107,3 +107,19 @@ function renderFullManualInConfig(selectedId = "roomeq") {
     </ul>
   `;
 }
+
+
+function openActiveTabHelp() {
+  const activeSec = document.querySelector(".tab-content.active");
+  const map = {
+    "tab-escucha": "escucha",
+    "tab-sistema": "ruteo",
+    "tab-ajuste": "ajuste",
+    "tab-rtaeq": "rtaeq",
+    "tab-xover3": "crossover",
+    "tab-config": "config",
+    "tab-roomeq": "roomeq"
+  };
+  const chapId = (activeSec && map[activeSec.id]) ? map[activeSec.id] : "escucha";
+  openSectionHelp(chapId);
+}

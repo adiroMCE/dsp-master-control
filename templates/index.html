@@ -14,12 +14,12 @@
   </div>
   <div style="display:flex;align-items:center;gap:16px;">
     <div class="telemetry" id="telemetry">DSP: --</div>
-    <button class="focusable" onclick="toggleTheme()" id="themeBtn">Modo Retro</button>
+    <button class="focusable" onclick="toggleTheme()" id="globalHelpBtn" class="tab-btn" style="background:var(--accent);color:#0b101b;font-weight:900;padding:7px 12px !important;" onclick="openActiveTabHelp()" title="Manual y Ayuda de esta pestaña">? AYUDA</button><button class="tab-btn" id="themeBtn">Modo Retro</button>
   </div>
 </header>
 
 <main>
-  <section id="tab-escucha" class="tab-content active"><button class="help-fab" onclick="openSectionHelp('escucha')" title="Ayuda 1. Escucha">?</button>
+  <section id="tab-escucha" class="tab-content active">
     <div class="card">
       <div><h2>Reproduccion Roon</h2>
         <div style="display:flex;gap:15px;align-items:center;">
@@ -134,7 +134,7 @@
     </div>
   </section>
 
-  <section id="tab-config" class="tab-content"><button class="help-fab" onclick="openSectionHelp('config')" title="Ayuda 6. Configuracion">?</button>
+  <section id="tab-config" class="tab-content">
     <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:14px;flex:1;align-items:stretch;">
       <!-- Columna Izquierda: Manual de Referencia por Capitulos -->
       <div class="card" style="justify-content:space-between;">
@@ -219,13 +219,32 @@
 
   <section id="tab-ajuste" class="tab-content">
     <div class="ajuste-grid">
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><h2>Alineacion Temporal y Fase (34.3 cm/ms)</h2><button class="s-btn" style="width:auto;padding:6px 12px;" onclick="resetAllDelays()">RESET DELAYS (0.00 ms)</button></div><div id="align-list" class="align-list"></div></div>
-      <div class="card" style="justify-content:space-between;">
-        <div><h2>Memorias Completas de Sistema</h2><div id="presets-grid" class="presets-grid"></div></div>
-        <div style="border-top:1px solid var(--border);padding-top:12px;">
+      <div class="card" style="justify-content:flex-start;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+          <div>
+            <h2>Alineacion Temporal y Fase (34.3 cm/ms)</h2>
+            <p style="font-size:0.75rem;color:var(--muted);margin-top:2px;">Compensa la diferencia física entre bobinas acústicas de tweeters, medios y woofers.</p>
+          </div>
+          <button class="tab-btn" style="padding:6px 12px;font-size:0.75rem;border-color:var(--accent);color:var(--accent);" onclick="resetAllDelays()">RESET DELAYS (0.00 ms)</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:var(--muted);font-family:monospace;background:rgba(0,0,0,0.3);padding:6px 12px;border-radius:6px;border:1px solid var(--border);">
+          <span>0.00 ms (0 cm)</span><span>3.75 ms (128 cm)</span><span>7.50 ms (257 cm)</span><span>11.25 ms (386 cm)</span><span>15.00 ms (514 cm)</span>
+        </div>
+        <div id="align-list" class="align-list" style="margin-top:2px;gap:10px;"></div>
+      </div>
+      <div class="card" style="justify-content:space-between;gap:14px;">
+        <div>
+          <div style="border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:10px;">
+            <h2>Memorias Completas de Sistema</h2>
+            <p style="font-size:0.75rem;color:var(--muted);margin-top:2px;">Guarda o recupera todo el estado del DSP (Crossovers, PEQ, Delays, Ganancias y FIR).</p>
+          </div>
+          <div id="presets-grid" class="presets-grid" style="gap:10px;"></div>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:12px;background:rgba(0,0,0,0.22);padding:12px;border-radius:8px;">
           <h2>Persistencia en CamillaDSP</h2>
-          <button class="tab-btn active" style="width:100%;padding:12px;" onclick="savePermanentYaml()">GUARDAR EN YAML PERMANENTE</button>
-          <div id="yaml-save-msg" style="margin-top:8px;font-size:0.78rem;color:var(--accent);min-height:1.2em;"></div>
+          <p style="font-size:0.75rem;color:var(--muted);margin:4px 0 10px;">Vuelca la configuración activa al archivo de arranque <code style="color:var(--accent);">crossover_3vias.yml</code> para conservarla tras reiniciar.</p>
+          <button class="tab-btn active" style="width:100%;padding:11px;font-size:0.86rem;" onclick="savePermanentYaml()">GUARDAR EN YAML PERMANENTE</button>
+          <div id="yaml-save-msg" style="margin-top:8px;font-size:0.76rem;color:var(--accent);min-height:1.2em;"></div>
         </div>
       </div>
     </div>
