@@ -2061,7 +2061,7 @@ async function saveDynamics() {
 function drawDynamicsCharts(liveInDb = null) {
   const g = id => document.getElementById(id);
   const cSub = g("cvDynSub");
-  if (!cSub || !cSub.offsetParent) return;
+  if (!cSub) return;
   const inLvl = liveInDb !== null ? Math.max(-90, liveInDb) : Math.max(-90, Math.max(vuInputLevels[0] || -90, vuInputLevels[1] || -90));
 
   const ctxS = cSub.getContext("2d"), Ws = cSub.width, Hs = cSub.height;
