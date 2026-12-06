@@ -625,3 +625,90 @@ def download_manual():
     return send_file("/home/diro/camilladsp/webapp/MANUAL_TECNICO_ACUSTICO.md", as_attachment=True)
 
 
+
+
+@dsp_bp.route("/api/fx_rack/state", methods=["GET", "POST"])
+def api_fx_rack_state():
+    import json, glob, yaml, subprocess
+    state_file = Path("/home/diro/camilladsp/webapp/fx_rack_state.json")
+    default_state = {
+        "ms": {"on": False, "width": 100.0, "mid_gain": 0.0, "side_gain": 0.0},
+        "color": {"on": False, "mode": "tube", "drive": 35.0},
+        "crossfeed": {"on": False, "amount": 30.0},
+        "tilt": {"on": False, "slope": 0.0, "air": 0.0}
+    }
+    if request.method == "GET":
+        if state_file.exists():
+            try:
+                st = json.loads(state_file.read_text(encoding="utf-8"))
+                for k, v in default_state.items():
+                    st.setdefault(k, v)
+                return jsonify({"ok": True, **st})
+            except Exception:
+                pass
+        return jsonify({"ok": True, **default_state})
+
+    data = request.get_json(silent=True) or {}
+    ms = data.get("ms", {})
+    col = data.get("color", {})
+    cf = data.get("crossfeed", {})
+    tl = data.get("tilt", {})
+    st = {
+        "ms": {"on": bool(ms.get("on")), "width": float(ms.get("width", 100)), "mid_gain": float(ms.get("mid_gain", 0)), "side_gain": float(ms.get("side_gain", 0))},
+        "color": {"on": bool(col.get("on")), "mode": str(col.get("mode", "tube")), "drive": float(col.get("drive", 35))},
+        "crossfeed": {"on": bool(cf.get("on")), "amount": float(cf.get("amount", 30))},
+        "tilt": {"on": bool(tl.get("on")), "slope": float(tl.get("slope", 0)), "air": float(tl.get("air", 0))}
+    }
+    state_file.write_text(json.dumps(st, indent=2), encoding="utf-8")
+
+    # Aplicar filtros nativos en los YAML de CamillaDSP y recargar
+    try:
+        for ypath in glob.glob("/home/diro/camilladsp/configs/*.yml"):
+            cfg = yaml.safe_load(Path(ypath).read_text(encoding="utf-8")) or {}
+            filters = cfg.setdefault("filters", {})
+            pipeline = cfg.setdefault("pipeline", [])
+
+            # Limpiar filtros previos fx_*
+            for fk in [k for k in list(filters.keys()) if k.startswith("fx_")]:
+                del filters[fk]
+            pipeline[:] = [step for step in pipeline if not (step.get("type") == "Filter" and any(n.startswith("fx_") for n in step.get("names", [])))]
+
+            active_names = []
+            # 1. Color Analogico (ecualizacion armonica calida o punch cinta)
+            if st["color"]["on"] and st["color"]["drive"] > 0:
+                drv = st["color"]["drive"] / 100.0
+                if st["color"]["mode"] == "tube":
+                    filters["fx_tube_warm"] = {"type": "Biquad", "parameters": {"type": "Peaking", "freq": 110.0, "q": 0.7, "gain": round(1.8 * drv, 2)}}
+                    filters["fx_tube_smooth"] = {"type": "Biquad", "parameters": {"type": "Highshelf", "freq": 8500.0, "slope": 6.0, "gain": round(-1.4 * drv, 2)}}
+                    active_names.extend(["fx_tube_warm", "fx_tube_smooth"])
+                else:
+                    filters["fx_tape_punch"] = {"type": "Biquad", "parameters": {"type": "Peaking", "freq": 65.0, "q": 0.9, "gain": round(2.2 * drv, 2)}}
+                    filters["fx_tape_sat"] = {"type": "Biquad", "parameters": {"type": "Peaking", "freq": 3200.0, "q": 0.8, "gain": round(1.1 * drv, 2)}}
+                    active_names.extend(["fx_tape_punch", "fx_tape_sat"])
+
+            # 2. Tilt EQ & Excitador de Aire (0.0 ms latencia)
+            if st["tilt"]["on"]:
+                sl = st["tilt"]["slope"]
+                air = st["tilt"]["air"]
+                if abs(sl) >= 0.1:
+                    filters["fx_tilt_low"] = {"type": "Biquad", "parameters": {"type": "Lowshelf", "freq": 350.0, "slope": 6.0, "gain": round(-sl, 2)}}
+                    filters["fx_tilt_high"] = {"type": "Biquad", "parameters": {"type": "Highshelf", "freq": 2800.0, "slope": 6.0, "gain": round(sl, 2)}}
+                    active_names.extend(["fx_tilt_low", "fx_tilt_high"])
+                if abs(air) >= 0.1:
+                    filters["fx_air_shelf"] = {"type": "Biquad", "parameters": {"type": "Highshelf", "freq": 12000.0, "slope": 6.0, "gain": round(air, 2)}}
+                    active_names.append("fx_air_shelf")
+
+            if active_names:
+                pipeline.insert(0, {"type": "Filter", "channels":, "names": active_names})
+
+            Path(ypath).write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+
+        try:
+            from camilladsp import CamillaClient
+            c = CamillaClient("127.0.0.1", 1234)
+            c.connect(); c.general.reload(); c.disconnect()
+        except Exception:
+            subprocess.run(["pkill", "-HUP", "camilladsp"], stderr=subprocess.DEVNULL)
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)})

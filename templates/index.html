@@ -283,21 +283,17 @@
           <div style="font-size:0.71rem;color:var(--muted);background:rgba(0,0,0,0.28);padding:7px;border-radius:6px;">Reduce la fatiga auditiva en grabaciones con separacion extrema.</div>
         </div>
         <div class="dyn-card">
-        <div class="dyn-hdr">
-          <h3>4. TILT EQ &amp; EXCITADOR DE AIRE</h3>
-          <button id="fx-tilt-on" class="btn-bypass" onclick="toggleFxMod('tilt')">BYPASS</button>
+        <div class="card" style="border-top:3px solid #10b981;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#10b981;">4. Tilt EQ &amp; Excitador de Aire</h2><span style="font-size:0.71rem;color:var(--muted);">Inclinacion tonal de mastering y brillo 96 kHz</span></div>
+            <button class="s-btn" id="fx-tilt-on" style="width:auto;padding:4px 12px;" onclick="toggleFxMod('tilt')">BYPASS</button>
+          </div>
+          <div>
+            <div class="dyn-row"><label>Inclinacion Tilt</label><input type="range" id="fx-tilt-slope" min="-6.0" max="6.0" step="0.2" value="0.0" oninput="updFxLabels()"><span id="lbl-tilt-slope">0.0 dB</span></div>
+            <div class="dyn-row"><label>Aire 12 kHz</label><input type="range" id="fx-tilt-air" min="0.0" max="6.0" step="0.2" value="0.0" oninput="updFxLabels()"><span id="lbl-tilt-air">+0.0 dB</span></div>
+          </div>
+          <div style="font-size:0.71rem;color:var(--muted);background:rgba(0,0,0,0.28);padding:7px;border-radius:6px;">Calidez vs brillo de 1 mando sin alterar volumen ni latencia (0.0 ms).</div>
         </div>
-        <p class="sub">Inclinación tonal de mastering y brillo armónico nativo a 96 kHz</p>
-        <div class="ctrl-row">
-          <div class="ctrl-lbl"><span>Inclinación Tilt (Cálido ↔ Brillante)</span><strong id="lbl-tilt-slope">0.0 dB</strong></div>
-          <input id="fx-tilt-slope" type="range" min="-6.0" max="6.0" step="0.2" value="0.0" oninput="updFxLabels()">
-        </div>
-        <div class="ctrl-row">
-          <div class="ctrl-lbl"><span>Aire / Brillo Sedeño (12 kHz Pultec)</span><strong id="lbl-tilt-air">+0.0 dB</strong></div>
-          <input id="fx-tilt-air" type="range" min="0.0" max="6.0" step="0.2" value="0.0" oninput="updFxLabels()">
-        </div>
-        <p style="font-size:11px;color:#94a3b8;margin-top:8px;">✓ Procesamiento nativo en CamillaDSP con <strong>0.0 ms</strong> de latencia adicional.</p>
-      </div>
     </div>
   </section>
 
