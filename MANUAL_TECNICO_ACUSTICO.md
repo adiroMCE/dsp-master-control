@@ -75,3 +75,9 @@
 ## 9. CONFIG — Topología 2/3/4 Vías y Protección de Drivers
 * **Topología Dinámica DAC8x:** Adapta todo el motor DSP y la interfaz entre **2 vías (4 ch)**, **3 vías (6 ch)** y **4 vías (8 ch)**.
 * **Escudo de Protección de Drivers:** Establece topes infranqueables (`Min Hz` / `Max Hz`) por vía para impedir cortes peligrosos que puedan dañar tweeters o medios sin condensadores pasivos.
+
+### Banco B: Add-ins DAW & Plugins LV2 ARM64
+* **Matriz Mid/Side (Escena Estéreo):** Descompone la señal L/R en centro (Mid) y diferencia lateral (Side) permitiendo ajustar la anchura de escena (`0%` mono a `160%` panorámico) sin alterar el equilibrio tonal.
+* **Color Analógico FIR (Triodo Válvulas vs Cinta Magnética):** Aplica un impulso de fase lineal a 96 kHz que emula la calidez armónica de válvulas triodo o el punch de cinta magnética sin añadir latencia.
+* **Crossfeed Estéreo:** Mezcla cruzada filtrada entre L y R para reducir fatiga auditiva en grabaciones con separación extrema.
+* **Catálogo LV2 ARM64:** Escanea en tiempo real los plugins DAW nativos (`lsp-plugins-lv2`, `zam-plugins`, `dragonfly-reverb`, `jalv`) instalados en la Raspberry Pi.

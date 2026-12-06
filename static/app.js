@@ -2130,3 +2130,50 @@ function drawDynamicsCharts(liveInDb = null) {
     ctx.stroke(); ctx.fillStyle = "#64748b"; ctx.font = "9px monospace"; ctx.fillText("FLETCHER-MUNSON", 20, 12);
   }
 }
+
+let fxActive = {ms: false, color: false, cf: false};
+function switchRackBank(bank) {
+  document.getElementById("btn-rack-dyn").classList.toggle("on", bank === "dyn");
+  document.getElementById("btn-rack-daw").classList.toggle("on", bank === "daw");
+  document.getElementById("rack-bank-dyn").style.display = bank === "dyn" ? "grid" : "none";
+  document.getElementById("rack-bank-daw").style.display = bank === "daw" ? "grid" : "none";
+  if (bank === "daw") { loadFxRack(); loadLv2Catalog(); }
+}
+function toggleFxMod(m) {
+  fxActive[m] = !fxActive[m];
+  const b = document.getElementById("fx-" + m + "-on");
+  if (b) { b.classList.toggle("on", fxActive[m]); b.innerText = fxActive[m] ? "ACTIVO" : "BYPASS"; }
+  saveFxRack();
+}
+function updFxLabels() {
+  const g = id => document.getElementById(id);
+  if (!g("fx-ms-width")) return;
+  g("lbl-ms-width").innerText = g("fx-ms-width").value + " %";
+  g("lbl-ms-mid").innerText = (Number(g("fx-ms-mid").value) > 0 ? "+" : "") + Number(g("fx-ms-mid").value).toFixed(1) + " dB";
+  g("lbl-ms-side").innerText = (Number(g("fx-ms-side").value) > 0 ? "+" : "") + Number(g("fx-ms-side").value).toFixed(1) + " dB";
+  g("lbl-color-drive").innerText = g("fx-color-drive").value + " %";
+  g("lbl-cf-amt").innerText = g("fx-cf-amt").value + " %";
+}
+async function loadFxRack() {
+  const r = await fetch("/api/fx_rack/state"), d = await r.json(); if (!d.ok) return;
+  fxActive = {ms: d.ms.on, color: d.color.on, cf: d.crossfeed.on};
+  ["ms","color","cf"].forEach(m => { const b = document.getElementById("fx-"+m+"-on"); if (b) { b.classList.toggle("on", fxActive[m]); b.innerText = fxActive[m] ? "ACTIVO" : "BYPASS"; } });
+  updFxLabels();
+}
+async function saveFxRack() {
+  const g = id => document.getElementById(id), msg = g("dyn-msg");
+  if (msg) msg.innerText = "Aplicando Add-ins DAW...";
+  const payload = {
+    ms: {on: fxActive.ms, width: g("fx-ms-width").value, mid_gain: g("fx-ms-mid").value, side_gain: g("fx-ms-side").value},
+    color: {on: fxActive.color, mode: g("fx-color-mode").value, drive: g("fx-color-drive").value},
+    crossfeed: {on: fxActive.cf, amount: g("fx-cf-amt").value}
+  };
+  const r = await fetch("/api/fx_rack/state", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)}), d = await r.json();
+  if (msg) msg.innerText = d.ok ? "✓ Add-ins DAW aplicados en CamillaDSP" : ("Error: " + d.error);
+}
+async function loadLv2Catalog() {
+  const sel = document.getElementById("lv2-plugin-select"), lbl = document.getElementById("lv2-count-lbl");
+  if (!sel) return;
+  const r = await fetch("/api/fx_rack/lv2_list"), d = await r.json();
+  if (d.ok) { if (lbl) lbl.innerText = `${d.count} plugins LV2 ARM64 instalados`; sel.innerHTML = d.plugins.map(p => `<option value="${p.uri}">${p.name}</option>`).join(""); }
+}

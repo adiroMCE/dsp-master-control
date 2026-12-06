@@ -75,7 +75,8 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>2. Compresor / Modo Noche:</strong> Reduce el rango dinámico en películas o escucha nocturna para oír diálogos y detalles sin despertar a nadie.",
       "<strong>3. Expansor / Gate:</strong> Atenúa el ruido de fondo en pasajes muy silenciosos.",
       "<strong>4. Loudness ISO:</strong> Compensa automáticamente la pérdida de sensibilidad del oído en graves y agudos a bajo volumen."
-    ]
+    ,
+      "<strong>🎛️ Banco B — Add-ins DAW & LV2:</strong> Alterna arriba entre <em>A) Dinámica Pro</em> y <em>B) Add-ins DAW & LV2</em> para usar la <strong>Matriz Mid/Side</strong> (anchura estéreo 0–160%), <strong>Color Analógico</strong> (Triodo Válvulas 2º armónico o Cinta Magnética), <strong>Crossfeed Binaural</strong> y explorar los plugins <strong>LV2 ARM64</strong> (LSP / ZamAudio / Dragonfly) instalados en la Raspberry Pi."]
   },
   {
     id: "config", num: "Cap. 6", title: "7. CONFIG — Topología 2/3/4 Vías, Protección y Manual",
