@@ -55,7 +55,17 @@
   </section>
 
   <section id="tab-config" class="tab-content">
-    <div class="card" style="max-width:860px;margin:0 auto;width:100%;">
+    <div class="card" style="max-width:860px;margin:0 auto;width:100%;gap:16px;">
+      <div style="border-bottom:1px solid var(--border);padding-bottom:14px;">
+        <h2>Topologia del Sistema Activo (DAC8x)</h2>
+        <p style="font-size:0.78rem;color:var(--muted);margin:4px 0 10px;">Selecciona el numero de vias estereo. Todo el sistema (DSP, vumetros, ruteo, delays, EQ y crossover) se adaptara al instante.</p>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+          <button class="tab-btn" id="topo-btn-2" onclick="setSystemTopology(2)" style="padding:12px;">2 VIAS (4 Canales)</button>
+          <button class="tab-btn active" id="topo-btn-3" onclick="setSystemTopology(3)" style="padding:12px;">3 VIAS (6 Canales)</button>
+          <button class="tab-btn" id="topo-btn-4" onclick="setSystemTopology(4)" style="padding:12px;">4 VIAS (8 Canales)</button>
+        </div>
+        <div id="topo-msg" style="margin-top:8px;font-size:0.78rem;color:var(--accent);min-height:1.1em;"></div>
+      </div>
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:10px;">
         <div>
           <h2>Proteccion de Drivers — Limites Seguros de Filtrado</h2>

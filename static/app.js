@@ -1,5 +1,5 @@
 let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[], activeXoverCh=0, xoverFilters={}, activeFirCh=0, firEnabled=false, firRequestId=0, vuAnimationFrame=null, vuInputLevels=[-60,-60];
-const stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
+let stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
 const bandColors = ["#00e676", "#00b0ff", "#ffab00", "#ff5252", "#e040fb", "#18ffff", "#ffd740", "#69f0ae"];
 const vuNeedleStates = {
   L: {needleDb:-20,lastTime:0},
@@ -30,7 +30,7 @@ function buildStrips() {
     h += `<div class="strip"><div class="strip-hdr">Input ${i+1}</div><div style="font-size:0.72rem;color:var(--muted)">RMS (dBFS)<br><strong id="in-rms-${i}" style="color:var(--text);font-size:0.9rem">-60.0</strong></div><div class="s-meter"><div class="s-fill" id="in-bar-${i}"></div></div><div style="color:var(--muted);font-size:0.75rem">Gain: 0.0 dB</div><button class="s-btn" onclick="openPeq(0)">PEQ IN</button></div>`;
   }
   h += `<div></div>`;
-  for (let c = 0; c < 6; c++) {
+  for (let c = 0; c < stripNames.length; c++) {
     h += `<div class="strip">
       <div class="strip-hdr">${stripNames[c]}</div>
       <button class="s-btn" id="st-in0-${c}" onclick="setStrip(${c},'in_ch',0)">INPUT 1</button>
@@ -852,14 +852,14 @@ function studioYToDb(y, H) { return Math.round((14 - Math.max(0, Math.min(1, y /
 async function initRtaEqTab() {
   const tabs = document.getElementById("studio-ch-tabs");
   if (tabs && tabs.innerHTML === "") tabs.innerHTML = stripNames.map((n, i) => `<button class="tab-btn ${i===0?'active':''}" id="st-tab-${i}" onclick="selectStudioCh(${i})">${n}</button>`).join("");
-  for (let c = 0; c < 6; c++) {
+  for (let c = 0; c < stripNames.length; c++) {
     try { const r = await fetch("/api/peq/" + c), d = await r.json(); studioAllBands[c] = (d.ok && d.bands.length) ? d.bands : []; } catch (e) {}
   }
   bindStudioEqEvents(); renderStudioBands();
 }
 function selectStudioCh(ch) {
   studioActiveCh = ch; studioSelBand = 0;
-  for (let c = 0; c < 6; c++) { const b = document.getElementById("st-tab-" + c); if (b) b.classList.toggle("active", c === ch); }
+  for (let c = 0; c < stripNames.length; c++) { const b = document.getElementById("st-tab-" + c); if (b) b.classList.toggle("active", c === ch); }
   renderStudioBands();
 }
 function studioAddBand() {
@@ -894,7 +894,7 @@ let xover3State = [
 let xover3Drag = null, xover3Bound = false;
 
 async function initXover3Tab() {
-  for (let w = 0; w < 3; w++) {
+  for (let w = 0; w < xover3State.length; w++) {
     try {
       const r = await fetch("/api/xover/" + xover3State[w].chs[0]), d = await r.json();
       if (d.ok && d.filters) {
@@ -932,7 +932,7 @@ function setXover3Freq(w, side, val) {
 async function applyXover3All() {
   const msg = document.getElementById("xover3-msg");
   if (msg) msg.innerText = "Aplicando...";
-  for (let w = 0; w < 3; w++) {
+  for (let w = 0; w < xover3State.length; w++) {
     const st = xover3State[w];
     const filters = {
       highpass: {type: st.hp.type, freq: st.hp.on ? st.hp.freq : 20, order: st.hp.order},
@@ -946,12 +946,12 @@ async function applyXover3All() {
   setTimeout(() => { if (msg) msg.innerText = ""; }, 2200);
 }
 
-window.onload = () => { updateAll(); loadFirProfile(); loadPresets(); };
+window.onload = () => { updateAll(); loadFirProfile(); loadPresets(); loadSystemTopology(); };
 
 
 
 async function resetAllDelays() {
-  for (let c = 0; c < 6; c++) {
+  for (let c = 0; c < stripNames.length; c++) {
     await fetch("/api/strip_set", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
@@ -1220,7 +1220,7 @@ function renderDriverLimits() {
 }
 
 function saveDriverLimits() {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < driverLimits.length; i++) {
     const mn = Math.max(20, Math.min(19900, Number(document.getElementById("lim-min-"+i).value) || 20));
     const mx = Math.max(mn + 10, Math.min(20000, Number(document.getElementById("lim-max-"+i).value) || 20000));
     driverLimits[i] = {name: driverLimits[i].name, minHz: mn, maxHz: mx};
@@ -1240,4 +1240,97 @@ function xoverNodeCoords(w, side, flt, W, H) {
   const ox = side === "hp" ? 11 : -11;
   const oy = side === "hp" ? -8 : 8;
   return {baseX, baseY, nx: Math.max(46, Math.min(W - 18, baseX + ox)), ny: Math.max(14, Math.min(H - 26, baseY + oy))};
+}
+
+
+let currentWays = 3;
+
+function applyTopologyToUI(ways) {
+  currentWays = ways;
+  document.documentElement.style.setProperty("--num-outs", ways * 2);
+  [2, 3, 4].forEach(w => {
+    const b = document.getElementById("topo-btn-" + w);
+    if (b) b.classList.toggle("active", w === ways);
+  });
+
+  if (ways === 2) {
+    stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (AG L)", "OUT 4 (AG R)"];
+    xover3State = [
+      {name:"1. GRAVES (LOW)", chs:[0,1], color:"#f87171", hp:{on:true, freq:25, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:2000, order:4, type:"LinkwitzRiley"}},
+      {name:"2. AGUDOS (HIGH)", chs:[2,3], color:"#38bdf8", hp:{on:true, freq:2000, order:4, type:"LinkwitzRiley"}, lp:{on:false, freq:20000, order:4, type:"LinkwitzRiley"}}
+    ];
+    driverLimits = [
+      {name:"1. GRAVES (LOW)", minHz:20, maxHz:5000},
+      {name:"2. AGUDOS (HIGH)", minHz:1000, maxHz:20000}
+    ];
+  } else if (ways === 4) {
+    stripNames = ["OUT 1 (SUB L)", "OUT 2 (SUB R)", "OUT 3 (GR L)", "OUT 4 (GR R)", "OUT 5 (MD L)", "OUT 6 (MD R)", "OUT 7 (AG L)", "OUT 8 (AG R)"];
+    xover3State = [
+      {name:"1. SUBGRAVE (SUB)", chs:[0,1], color:"#c084fc", hp:{on:true, freq:20, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:80, order:4, type:"LinkwitzRiley"}},
+      {name:"2. GRAVES (LOW)", chs:[2,3], color:"#f87171", hp:{on:true, freq:80, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:350, order:4, type:"LinkwitzRiley"}},
+      {name:"3. MEDIOS (MID)", chs:[4,5], color:"#4ade80", hp:{on:true, freq:350, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:3200, order:4, type:"LinkwitzRiley"}},
+      {name:"4. AGUDOS (HIGH)", chs:[6,7], color:"#38bdf8", hp:{on:true, freq:3200, order:4, type:"LinkwitzRiley"}, lp:{on:false, freq:20000, order:4, type:"LinkwitzRiley"}}
+    ];
+    driverLimits = [
+      {name:"1. SUBGRAVE (SUB)", minHz:20, maxHz:250},
+      {name:"2. GRAVES (LOW)", minHz:40, maxHz:1200},
+      {name:"3. MEDIOS (MID)", minHz:150, maxHz:7000},
+      {name:"4. AGUDOS (HIGH)", minHz:1500, maxHz:20000}
+    ];
+  } else {
+    stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
+    xover3State = [
+      {name:"1. GRAVES (LOW)", chs:[0,1], color:"#f87171", hp:{on:true, freq:30, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:300, order:4, type:"LinkwitzRiley"}},
+      {name:"2. MEDIOS (MID)", chs:[2,3], color:"#4ade80", hp:{on:true, freq:300, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:3000, order:4, type:"LinkwitzRiley"}},
+      {name:"3. AGUDOS (HIGH)", chs:[4,5], color:"#38bdf8", hp:{on:true, freq:3000, order:4, type:"LinkwitzRiley"}, lp:{on:false, freq:20000, order:4, type:"LinkwitzRiley"}}
+    ];
+    driverLimits = JSON.parse(localStorage.getItem("dspDriverLimits") || "null") || defaultDriverLimits;
+  }
+
+  // Reconstruir paneles dinamicos
+  const sb = document.getElementById("strips-board"); if (sb) sb.innerHTML = "";
+  const al = document.getElementById("align-list"); if (al) al.innerHTML = "";
+  const st = document.getElementById("studio-ch-tabs"); if (st) st.innerHTML = "";
+  const mg = document.querySelector(".meters-grid");
+  if (mg) {
+    const cols = ways === 2 ? ["var(--graves)","var(--graves)","var(--agudos)","var(--agudos)"]
+      : (ways === 4 ? ["#c084fc","#c084fc","var(--graves)","var(--graves)","var(--medios)","var(--medios)","var(--agudos)","var(--agudos)"]
+      : ["var(--graves)","var(--graves)","var(--medios)","var(--medios)","var(--agudos)","var(--agudos)"]);
+    const lbls = ways === 2 ? ["GR L","GR R","AG L","AG R"]
+      : (ways === 4 ? ["SUB L","SUB R","GR L","GR R","MD L","MD R","AG L","AG R"]
+      : ["GR L","GR R","MD L","MD R","AG L","AG R"]);
+    mg.innerHTML = lbls.map((l, i) => `<div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m${i}" style="background:${cols[i]}"></div></div><span>${l}</span></div>`).join("");
+  }
+  buildStrips();
+  buildAlignBoard();
+  renderDriverLimits();
+  renderXover3Cards();
+}
+
+async function loadSystemTopology() {
+  try {
+    const r = await fetch("/api/topology"), d = await r.json();
+    if (d.ok && d.ways) applyTopologyToUI(d.ways);
+  } catch (e) {}
+}
+
+async function setSystemTopology(ways) {
+  const m = document.getElementById("topo-msg");
+  if (m) m.innerText = `Reconfigurando DSP a ${ways} vias (${ways*2} canales)...`;
+  try {
+    const r = await fetch("/api/topology", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ways})
+    });
+    const d = await r.json();
+    if (d.ok) {
+      applyTopologyToUI(ways);
+      if (m) m.innerText = `✓ Sistema operando en ${ways} vias (${ways*2} canales DAC8x).`;
+      updateAll();
+    } else if (m) {
+      m.innerText = `Error: ${d.error}`;
+    }
+  } catch (e) {
+    if (m) m.innerText = "Error de conexion con DSP";
+  }
 }

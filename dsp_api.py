@@ -8,14 +8,42 @@ dsp_bp = Blueprint("dsp_bp", __name__)
 COEFFS_DIR = "/home/diro/camilladsp/coeffs"
 os.makedirs(COEFFS_DIR, exist_ok=True)
 
-XOVER_FILTERS = {
-    0: {"lowpass": "corte_graves_lp"},
-    1: {"lowpass": "corte_graves_lp"},
-    2: {"highpass": "corte_medios_hp", "lowpass": "corte_medios_lp"},
-    3: {"highpass": "corte_medios_hp", "lowpass": "corte_medios_lp"},
-    4: {"highpass": "corte_agudos_hp"},
-    5: {"highpass": "corte_agudos_hp"},
-}
+def get_xover_map(n_ch):
+    if n_ch == 4:
+        return {
+            0: {"highpass": "corte_graves_hp", "lowpass": "corte_graves_lp"},
+            1: {"highpass": "corte_graves_hp", "lowpass": "corte_graves_lp"},
+            2: {"highpass": "corte_agudos_hp", "lowpass": "corte_agudos_lp"},
+            3: {"highpass": "corte_agudos_hp", "lowpass": "corte_agudos_lp"},
+        }
+    if n_ch == 8:
+        return {
+            0: {"highpass": "corte_sub_hp", "lowpass": "corte_sub_lp"},
+            1: {"highpass": "corte_sub_hp", "lowpass": "corte_sub_lp"},
+            2: {"highpass": "corte_graves_hp", "lowpass": "corte_graves_lp"},
+            3: {"highpass": "corte_graves_hp", "lowpass": "corte_graves_lp"},
+            4: {"highpass": "corte_medios_hp", "lowpass": "corte_medios_lp"},
+            5: {"highpass": "corte_medios_hp", "lowpass": "corte_medios_lp"},
+            6: {"highpass": "corte_agudos_hp", "lowpass": "corte_agudos_lp"},
+            7: {"highpass": "corte_agudos_hp", "lowpass": "corte_agudos_lp"},
+        }
+    return {
+        0: {"highpass": "corte_graves_hp", "lowpass": "corte_graves_lp"},
+        1: {"highpass": "corte_graves_hp", "lowpass": "corte_graves_lp"},
+        2: {"highpass": "corte_medios_hp", "lowpass": "corte_medios_lp"},
+        3: {"highpass": "corte_medios_hp", "lowpass": "corte_medios_lp"},
+        4: {"highpass": "corte_agudos_hp", "lowpass": "corte_agudos_lp"},
+        5: {"highpass": "corte_agudos_hp", "lowpass": "corte_agudos_lp"},
+    }
+
+def get_delay_names(n_ch):
+    if n_ch == 4:
+        return ("ajuste_grave_L", "ajuste_grave_R", "ajuste_agudo_L", "ajuste_agudo_R")
+    if n_ch == 8:
+        return ("ajuste_sub_L", "ajuste_sub_R", "ajuste_grave_L", "ajuste_grave_R", "ajuste_medio_L", "ajuste_medio_R", "ajuste_agudo_L", "ajuste_agudo_R")
+    return ("ajuste_grave_L", "ajuste_grave_R", "ajuste_medio_L", "ajuste_medio_R", "ajuste_agudo_L", "ajuste_agudo_R")
+
+XOVER_FILTERS = get_xover_map(6)
 XOVER_TYPES = ("LinkwitzRiley", "Butterworth")
 XOVER_ORDERS = (2, 4, 6, 8)
 XOVER_DEFAULTS = {
@@ -62,9 +90,10 @@ def get_strips():
         c.disconnect()
         m = cfg.get("mixers").get("stereo_a_3vias").get("mapping")
         flt = cfg.get("filters")
-        d_names = ("ajuste_grave_L", "ajuste_grave_R", "ajuste_medio_L", "ajuste_medio_R", "ajuste_agudo_L", "ajuste_agudo_R")
+        n_ch = len(m)
+        d_names = get_delay_names(n_ch)
         outs = list()
-        for i in range(6):
+        for i in range(n_ch):
             s = m[i].get("sources")[0]
             outs.append({
                 "ch": i,
@@ -88,7 +117,7 @@ def strip_set():
     cfg = c.config.active()
     m = cfg.get("mixers").get("stereo_a_3vias").get("mapping")
     s = m[ch].get("sources")[0]
-    d_names = ("ajuste_grave_L", "ajuste_grave_R", "ajuste_medio_L", "ajuste_medio_R", "ajuste_agudo_L", "ajuste_agudo_R")
+    d_names = get_delay_names(len(m))
     if param == "in_ch":
         s["channel"] = int(val)
     elif param == "gain":
@@ -136,7 +165,7 @@ def fir_files():
 def channel_fir(ch):
     c = None
     try:
-        if ch not in range(6):
+        if ch not in range(8):
             return jsonify({"ok": False, "error": "Canal de salida no válido"}), 200
 
         updates = None
@@ -240,7 +269,9 @@ def channel_fir(ch):
 def channel_xover(ch):
     c = None
     try:
-        if ch not in XOVER_FILTERS:
+        n_ch_x = len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6
+        xmap = get_xover_map(n_ch_x)
+        if ch not in xmap:
             return jsonify({"ok": False, "error": "Canal de salida no válido"}), 404
 
         updates = None
@@ -249,7 +280,7 @@ def channel_xover(ch):
             if not isinstance(data, dict) or not isinstance(data.get("filters"), dict):
                 return jsonify({"ok": False, "error": "Se requiere un objeto 'filters'"}), 400
             updates = {}
-            for kind, filter_name in XOVER_FILTERS[ch].items():
+            for kind, filter_name in xmap[ch].items():
                 values = data["filters"].get(kind)
                 if not isinstance(values, dict):
                     return jsonify({"ok": False, "error": f"Falta la configuración de {kind}"}), 400
@@ -284,7 +315,7 @@ def channel_xover(ch):
                 filters = {}
 
             result = {}
-            for kind, filter_name in XOVER_FILTERS[ch].items():
+            for kind, filter_name in xmap[ch].items():
                 filter_config = filters.get(filter_name)
                 parameters = (
                     filter_config.get("parameters")
@@ -415,7 +446,7 @@ def fir_profile():
             data = request.get_json(silent=True) or {}
             prof = str(data.get("profile", "")).strip().lower()
             if prof in ("", "off", "none", "bypass"):
-                for ch in range(6):
+                for ch in range(len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6):
                     filter_name = f"fir_ch{ch}"
                     for step in pipeline:
                         if (
@@ -437,7 +468,7 @@ def fir_profile():
             if not os.path.isfile(full_path):
                 return jsonify({"ok": False, "error": f"Falta archivo {target_file}"}), 200
 
-            for ch in range(6):
+            for ch in range(len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6):
                 filter_name = f"fir_ch{ch}"
                 filters[filter_name] = {
                     "type": "Conv",
@@ -520,6 +551,69 @@ def system_presets():
                 c.config.set_active(presets[slot]["config"])
                 return jsonify({"ok": True, "slot": slot, "name": presets[slot].get("name", f"Memoria {slot}")}), 200
             return jsonify({"ok": False, "error": "Accion no valida"}), 200
+        finally:
+            c.disconnect()
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 200
+
+
+@dsp_bp.route("/api/topology", methods=("GET", "POST"))
+def system_topology():
+    c = None
+    try:
+        c = get_cdsp()
+        try:
+            cfg = c.config.active()
+            mixer = cfg.setdefault("mixers", {}).setdefault("stereo_a_3vias", {})
+            mapping = mixer.get("mapping", [])
+            cur_ways = max(2, min(4, len(mapping) // 2)) if mapping else 3
+
+            if request.method == "GET":
+                return jsonify({"ok": True, "ways": cur_ways, "channels": cur_ways * 2}), 200
+
+            data = request.get_json(silent=True) or {}
+            ways = int(data.get("ways", 3))
+            if ways not in (2, 3, 4):
+                return jsonify({"ok": False, "error": "Topologia debe ser 2, 3 o 4 vias"}), 200
+
+            n_ch = ways * 2
+            cfg["devices"]["playback"]["channels"] = n_ch
+            mixer["channels"] = {"in": 2, "out": n_ch}
+            mixer["mapping"] = [
+                {"dest": i, "sources": [{"channel": i % 2, "gain": 0.0, "inverted": False, "mute": False, "scale": None}], "mute": None}
+                for i in range(n_ch)
+            ]
+
+            flt = cfg.setdefault("filters", {})
+            for dn in get_delay_names(n_ch):
+                flt.setdefault(dn, {"type": "Delay", "description": None, "parameters": {"delay": 0.0, "unit": "ms", "subsample": True}})
+
+            presets_xover = {
+                2: [("corte_graves_hp", "LinkwitzRileyHighpass", 20.0, 4), ("corte_graves_lp", "LinkwitzRileyLowpass", 2000.0, 4),
+                    ("corte_agudos_hp", "LinkwitzRileyHighpass", 2000.0, 4), ("corte_agudos_lp", "LinkwitzRileyLowpass", 20000.0, 4)],
+                3: [("corte_graves_hp", "LinkwitzRileyHighpass", 20.0, 4), ("corte_graves_lp", "LinkwitzRileyLowpass", 300.0, 4),
+                    ("corte_medios_hp", "LinkwitzRileyHighpass", 300.0, 4), ("corte_medios_lp", "LinkwitzRileyLowpass", 3000.0, 4),
+                    ("corte_agudos_hp", "LinkwitzRileyHighpass", 3000.0, 4), ("corte_agudos_lp", "LinkwitzRileyLowpass", 20000.0, 4)],
+                4: [("corte_sub_hp", "LinkwitzRileyHighpass", 20.0, 4), ("corte_sub_lp", "LinkwitzRileyLowpass", 80.0, 4),
+                    ("corte_graves_hp", "LinkwitzRileyHighpass", 80.0, 4), ("corte_graves_lp", "LinkwitzRileyLowpass", 350.0, 4),
+                    ("corte_medios_hp", "LinkwitzRileyHighpass", 350.0, 4), ("corte_medios_lp", "LinkwitzRileyLowpass", 3200.0, 4),
+                    ("corte_agudos_hp", "LinkwitzRileyHighpass", 3200.0, 4), ("corte_agudos_lp", "LinkwitzRileyLowpass", 20000.0, 4)],
+            }
+            for fname, ftype, ffreq, ford in presets_xover[ways]:
+                flt[fname] = {"type": "BiquadCombo", "description": None, "parameters": {"type": ftype, "freq": ffreq, "order": ford}}
+
+            xmap = get_xover_map(n_ch)
+            dnames = get_delay_names(n_ch)
+            new_pipe = [{"type": "Mixer", "name": "stereo_a_3vias", "description": None, "bypassed": None}]
+            for ch in range(n_ch):
+                names = [xmap[ch]["highpass"], xmap[ch]["lowpass"], dnames[ch]]
+                if ch >= n_ch - 2 and "ganancia_seguridad_agudos" in flt:
+                    names.append("ganancia_seguridad_agudos")
+                new_pipe.append({"type": "Filter", "channels": [ch], "names": names, "description": None, "bypassed": None})
+            cfg["pipeline"] = new_pipe
+
+            c.config.set_active(cfg)
+            return jsonify({"ok": True, "ways": ways, "channels": n_ch}), 200
         finally:
             c.disconnect()
     except Exception as exc:
