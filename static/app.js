@@ -2283,7 +2283,7 @@ async function loadLv2WebControls(uri) {
         const step = c.is_int ? 1 : ((c.max - c.min) / 200).toFixed(4);
         return `<div style="display:grid;grid-template-columns:135px 1fr 56px;gap:6px;align-items:center;margin-bottom:4px;font-size:11px;">
           <span title="${c.symbol}" style="color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.name}</span>
-          <input type="range" min="${c.min}" max="${c.max}" step="${step}" value="${c.default}" oninput="this.nextElementSibling.innerText=Number(this.value).toFixed(${c.is_int?0:2})">
+          <input type="range" min="${c.min}" max="${c.max}" step="${step}" value="${c.default}" oninput="this.nextElementSibling.innerText=Number(this.value).toFixed(${c.is_int?0:2}); setLv2Param('${c.symbol}', this.value)">
           <span style="color:#4ade80;font-family:monospace;text-align:right;">${Number(c.default).toFixed(c.is_int?0:2)}</span>
         </div>`;
       }).join("");
@@ -2328,4 +2328,16 @@ async function controlLv2Host(action) {
   } catch (e) {
     if (st) st.innerText = "Error de red con host LV2";
   }
+}
+
+let lv2ParamTimer = null;
+function setLv2Param(symbol, value) {
+  clearTimeout(lv2ParamTimer);
+  lv2ParamTimer = setTimeout(() => {
+    fetch("/api/fx_rack/lv2_controls", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({symbol, value: Number(value)})
+    });
+  }, 40);
 }

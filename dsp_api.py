@@ -653,35 +653,80 @@ def api_fx_lv2_list():
     return jsonify({"ok": True, "count": len(plugins), "plugins": plugins})
 
 
+@dsp_bp.route("/api/fx_rack/lv2_controls", methods=["GET", "POST"])
+def api_fx_lv2_controls():
+    import subprocess, re, os
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        sym = (data.get("symbol") or "").strip()
+        val = data.get("value")
+        fifo = "/tmp/lv2_jalv.fifo"
+        if sym and val is not None and os.path.exists(fifo):
+            try:
+                fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                os.write(fd, f"{sym} = {val}\n".encode("utf-8"))
+                os.close(fd)
+                return jsonify({"ok": True})
+            except Exception as e:
+                return jsonify({"ok": False, "error": str(e)})
+        return jsonify({"ok": False, "error": "Host jalv CLI no activo"})
+
+    uri = (request.args.get("uri") or "").strip()
+    if not uri:
+        return jsonify({"ok": False, "controls": []})
+    try:
+        out = subprocess.check_output(["lv2info", uri], text=True, stderr=subprocess.DEVNULL, timeout=5)
+        controls = []
+        for b in out.split("Port ")[1:]:
+            if "Input Port" not in b or "Control Port" not in b:
+                continue
+            sym_m = re.search(r'Symbol:\s*(\S+)', b)
+            name_m = re.search(r'Name:\s*(.+)', b)
+            min_m = re.search(r'Minimum:\s*([-\d.eE+]+)', b)
+            max_m = re.search(r'Maximum:\s*([-\d.eE+]+)', b)
+            def_m = re.search(r'Default:\s*([-\d.eE+]+)', b)
+            if sym_m and min_m and max_m:
+                mn, mx = float(min_m.group(1)), float(max_m.group(1))
+                df = float(def_m.group(1)) if def_m else (mn + mx) / 2.0
+                if mn < mx:
+                    controls.append({
+                        "symbol": sym_m.group(1).strip(),
+                        "name": (name_m.group(1).strip() if name_m else sym_m.group(1).strip()),
+                        "min": mn,
+                        "max": mx,
+                        "default": df,
+                        "is_int": ("Integer" in b or "Toggled" in b)
+                    })
+        return jsonify({"ok": True, "controls": controls[:18]})
+    except Exception as e:
+        return jsonify({"ok": False, "controls": [], "error": str(e)})
+
 @dsp_bp.route("/api/fx_rack/lv2_host", methods=["GET", "POST"])
 def api_fx_lv2_host():
   try:
     import subprocess, shutil, time, glob, os, re
     action = "status"
     uri = ""
+    ui_mode = "web"
     if request.method == "POST":
         data = request.get_json(silent=True) or {}
         action = data.get("action", "status")
         uri = (data.get("uri") or "").strip()
+        ui_mode = data.get("ui_mode", "web")
 
     def switch_camilla_capture(dev_name):
-        changed = []
         for ypath in glob.glob("/home/diro/camilladsp/configs/*.yml"):
             txt = Path(ypath).read_text(encoding="utf-8")
             if "hw:Loopback,1,0" in txt or "hw:Loopback,1,2" in txt:
                 new_txt = re.sub(r'(capture:.*?device:\s*)hw:Loopback,1,[02]', r'\g<1>' + dev_name, txt, count=1, flags=re.DOTALL)
                 if new_txt != txt:
                     Path(ypath).write_text(new_txt, encoding="utf-8")
-                    changed.append(ypath)
         try:
             from camilladsp import CamillaClient
             c = CamillaClient("127.0.0.1", 1234)
-            c.connect()
-            c.general.reload()
-            c.disconnect()
+            c.connect(); c.general.reload(); c.disconnect()
         except Exception:
             subprocess.run(["pkill", "-HUP", "camilladsp"], stderr=subprocess.DEVNULL)
-        return changed
 
     def get_state():
         jalv_proc = ""
@@ -691,11 +736,7 @@ def api_fx_lv2_host():
             jalv_proc = lines[0] if lines else ""
         except Exception:
             pass
-        series_active = False
-        for ypath in glob.glob("/home/diro/camilladsp/configs/*.yml"):
-            if "hw:Loopback,1,2" in Path(ypath).read_text(encoding="utf-8"):
-                series_active = True
-                break
+        series_active = any("hw:Loopback,1,2" in Path(p).read_text(encoding="utf-8") for p in glob.glob("/home/diro/camilladsp/configs/*.yml"))
         return jalv_proc, series_active
 
     if action == "bypass_on":
@@ -712,7 +753,7 @@ def api_fx_lv2_host():
 
     if action == "stop":
         switch_camilla_capture("hw:Loopback,1,0")
-        for proc_name in ["jalv", "alsa_in", "alsa_out", "jackd"]:
+        for proc_name in ["jalv", "zita-a2j", "zita-j2a", "jackd"]:
             subprocess.run(["pkill", "-f", proc_name], stderr=subprocess.DEVNULL)
         return jsonify({"ok": True, "running": False, "series": False, "info": "Host LV2 detenido (Audio directo)"})
 
@@ -720,10 +761,10 @@ def api_fx_lv2_host():
         if not uri:
             return jsonify({"ok": False, "error": "Selecciona primero un plugin LV2"})
         switch_camilla_capture("hw:Loopback,1,2")
-        time.sleep(0.25)
-        for proc_name in ["jalv", "alsa_in", "alsa_out"]:
-            subprocess.run(["pkill", "-f", proc_name], stderr=subprocess.DEVNULL)
         time.sleep(0.2)
+        for proc_name in ["jalv", "zita-a2j", "zita-j2a"]:
+            subprocess.run(["pkill", "-f", proc_name], stderr=subprocess.DEVNULL)
+        time.sleep(0.15)
 
         env = dict(os.environ)
         env["DISPLAY"] = ":99"
@@ -732,21 +773,31 @@ def api_fx_lv2_host():
         if subprocess.run(["pgrep", "-x", "jackd"], stdout=subprocess.DEVNULL).returncode != 0:
             subprocess.Popen(["jackd", "-R", "-d", "dummy", "-r", "96000", "-p", "512"],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
-            time.sleep(0.6)
+            time.sleep(0.4)
 
         subprocess.Popen(["zita-a2j", "-j", "Roon_In", "-d", "hw:Loopback,1,0", "-r", "96000", "-p", "512", "-c", "2"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
         subprocess.Popen(["zita-j2a", "-j", "Camilla_Out", "-d", "hw:Loopback,0,2", "-r", "96000", "-p", "512", "-c", "2"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
 
-        jalv_bin = next((b for b in ["jalv.gtk3", "jalv.qt5", "jalv"] if shutil.which(b)), "jalv")
-        proc = subprocess.Popen([jalv_bin, "-n", "LV2_Insert", uri],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env, start_new_session=True)
-        time.sleep(1.0)
+        if ui_mode == "web":
+            fifo = "/tmp/lv2_jalv.fifo"
+            if os.path.exists(fifo):
+                os.unlink(fifo)
+            os.mkfifo(fifo)
+            jalv_bin = "jalv"
+            cmd = f"tail -f {fifo} | jalv -n LV2_Insert {uri}"
+            proc = subprocess.Popen(["/bin/bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env, start_new_session=True)
+            time.sleep(0.45)
+        else:
+            jalv_bin = next((b for b in ["jalv.gtk3", "jalv.qt5", "jalv"] if shutil.which(b)), "jalv")
+            proc = subprocess.Popen([jalv_bin, "-n", "LV2_Insert", uri], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env, start_new_session=True)
+            time.sleep(0.9)
+
         if proc.poll() is not None:
             switch_camilla_capture("hw:Loopback,1,0")
             err = (proc.stderr.read() or b"").decode("utf-8", errors="ignore").strip().splitlines()
-            return jsonify({"ok": False, "running": False, "series": False, "error": err[-1] if err else "No se pudo abrir el plugin LV2"})
+            return jsonify({"ok": False, "running": False, "series": False, "error": err[-1] if err else "Error al cargar plugin LV2"})
 
         try:
             ports = subprocess.check_output(["jack_lsp"], text=True, env=env).splitlines()
@@ -774,6 +825,5 @@ def api_fx_lv2_host():
         "series": series_active,
         "info": ("EN SERIE: Roon -> LV2 -> CamillaDSP" if (jproc and series_active) else ("BYPASS LV2 (Plugin cargado en pausa)" if jproc else "Host LV2 en espera"))
     })
-
   except Exception as _e:
     return jsonify({"ok": False, "error": str(_e)})
