@@ -48,7 +48,7 @@ const DSP_MANUAL_CHAPTERS = [
     ]
   },
   {
-    id: "config", num: "Cap. 6", title: "6. CONFIG — Topología 2/3/4 Vías, Protección y Manual",
+    id: "config", num: "Cap. 6", title: "7. CONFIG — Topología 2/3/4 Vías, Protección y Manual",
     summary: "Selector de arquitectura DAC8x (4, 6 u 8 canales), límites seguros por driver y guía completa.",
     svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="16" y="12" width="568" height="32" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="300" y="32" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">SELECTOR DE TOPOLOGÍA: 2 VÍAS (4ch) • 3 VÍAS (6ch) • 4 VÍAS (8ch)</text><rect x="16" y="50" width="568" height="34" rx="6" fill="#1e293b" stroke="#f87171"/><text x="300" y="71" fill="#f87171" font-size="10" font-weight="bold" text-anchor="middle">PROTECCIÓN DE DRIVERS: Topes Min Hz / Max Hz infranqueables por vía</text></svg>`,
     steps: [
@@ -57,7 +57,7 @@ const DSP_MANUAL_CHAPTERS = [
     ]
   },
   {
-    id: "roomeq", num: "Cap. 7", title: "7. ROOM EQ — Calibración Acústica (API REW + Micro USB)",
+    id: "roomeq", num: "Cap. 7", title: "6. ROOM EQ — Calibración Acústica (API REW + Micro USB)",
     summary: "Integración directa con REW en PC o medición autónoma por micrófono USB en la Raspberry Pi y cálculo FIR.",
     svg: `<svg viewBox="0 0 600 135" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="12" y="10" width="280" height="62" rx="6" fill="#131b2b" stroke="#38bdf8"/><text x="152" y="27" fill="#38bdf8" font-size="9.5" font-weight="bold" text-anchor="middle">A) PUENTE API DIRECTO REW (PC)</text><text x="22" y="43" fill="#e2e8f0" font-size="8.2">1. REW: Preferences → API → Start API Server</text><text x="22" y="57" fill="#86efac" font-size="8.2">2. Pon IP PC → Conectar → Importar a L / R</text><rect x="308" y="10" width="280" height="62" rx="6" fill="#131b2b" stroke="#4ade80"/><text x="448" y="27" fill="#4ade80" font-size="9.5" font-weight="bold" text-anchor="middle">B) MEDICIÓN AUTÓNOMA MICRO USB</text><text x="318" y="43" fill="#e2e8f0" font-size="8.2">1. Conecta UMIK-1 a la Pi y pulsa ↻</text><text x="318" y="57" fill="#86efac" font-size="8.2">2. Pulsa Medir Sala L y R (barrido 4s)</text><rect x="35" y="80" width="530" height="45" rx="6" fill="#162033" stroke="#f59e0b"/><text x="300" y="99" fill="#fbbf24" font-size="9.5" font-weight="bold" text-anchor="middle">CÁLCULO FIR (96 kHz): Target Harman/Plana • Rango 25-500 Hz • Max Boost +5 dB</text><text x="300" y="115" fill="#38bdf8" font-size="9" text-anchor="middle">Pulsa "CALCULAR FILTROS FIR" → Revisa 4 curvas → Pulsa "ACTIVAR ROOM EQ"</text></svg>`,
     steps: [
