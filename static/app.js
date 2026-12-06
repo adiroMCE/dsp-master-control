@@ -2174,6 +2174,18 @@ async function saveFxRack() {
 async function loadLv2Catalog() {
   const sel = document.getElementById("lv2-plugin-select"), lbl = document.getElementById("lv2-count-lbl");
   if (!sel) return;
-  const r = await fetch("/api/fx_rack/lv2_list"), d = await r.json();
-  if (d.ok) { if (lbl) lbl.innerText = `${d.count} plugins LV2 ARM64 instalados`; sel.innerHTML = d.plugins.map(p => `<option value="${p.uri}">${p.name}</option>`).join(""); }
+  if (lbl) lbl.innerText = "Escaneando bundles LV2 en Raspberry Pi...";
+  try {
+    const r = await fetch("/api/fx_rack/lv2_list"), d = await r.json();
+    if (d.ok) {
+      if (lbl) lbl.innerText = `${d.count} plugins/bundles LV2 ARM64 detectados`;
+      sel.innerHTML = d.count
+        ? d.plugins.map(p => `<option value="${p.uri}">${p.name}</option>`).join("")
+        : `<option value="">Sin plugins LV2 instalados (instala lsp-plugins-lv2 o zam-plugins)</option>`;
+    } else if (lbl) {
+      lbl.innerText = "Error escaneando LV2";
+    }
+  } catch (e) {
+    if (lbl) lbl.innerText = "Error de conexión con backend LV2";
+  }
 }

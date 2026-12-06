@@ -621,3 +621,29 @@ def system_topology():
 @dsp_bp.route("/api/download_manual")
 def download_manual():
     return send_file("/home/diro/camilladsp/webapp/MANUAL_TECNICO_ACUSTICO.md", as_attachment=True)
+
+
+@dsp_bp.route("/api/fx_rack/lv2_list", methods=["GET"])
+def api_fx_lv2_list():
+    import os, glob, subprocess
+    plugins = []
+    seen = set()
+    # 1. Intentar lv2ls si esta instalado
+    try:
+        out = subprocess.check_output(["lv2ls"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+        for line in out.splitlines():
+            uri = line.strip()
+            if uri and uri not in seen:
+                seen.add(uri)
+                plugins.append({"uri": uri, "name": uri.rstrip("/").split("/")[-1]})
+    except Exception:
+        pass
+    # 2. Escanear bundles .lv2 en sistema (/usr/lib/lv2, /usr/local/lib/lv2)
+    for base in ["/usr/lib/lv2", "/usr/local/lib/lv2", os.path.expanduser("~/.lv2")]:
+        for bundle in sorted(glob.glob(os.path.join(base, "*.lv2"))):
+            bname = os.path.basename(bundle).replace(".lv2", "")
+            uri = f"file://{bundle}"
+            if bname not in seen:
+                seen.add(bname)
+                plugins.append({"uri": uri, "name": f"{bname} ({base.split('/')[-2]})"})
+    return jsonify({"ok": True, "count": len(plugins), "plugins": plugins})
