@@ -230,6 +230,15 @@
         <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:var(--muted);font-family:monospace;background:rgba(0,0,0,0.3);padding:6px 12px;border-radius:6px;border:1px solid var(--border);">
           <span>0.00 ms (0 cm)</span><span>3.75 ms (128 cm)</span><span>7.50 ms (257 cm)</span><span>11.25 ms (386 cm)</span><span>15.00 ms (514 cm)</span>
         </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.35);border-radius:8px;padding:8px 10px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:0.76rem;color:#38bdf8;">AUTO-ALINEACIÓN MIC:</strong>
+            <select id="delay-ref-ch" class="req-in" style="width:auto;padding:4px 8px;font-size:0.75rem;"></select>
+            <button class="s-btn on" style="width:auto;padding:5px 10px;" id="btn-meas-delays" onclick="runAutoDelayMeasure()">MEDIR RETARDOS</button>
+            <button class="s-btn" style="width:auto;padding:5px 10px;display:none;border-color:var(--accent);color:var(--accent);" id="btn-apply-delays" onclick="applyMeasuredDelays()">APLICAR RETARDOS</button>
+          </div>
+          <span id="delay-meas-msg" style="font-size:0.74rem;color:var(--accent);">Usa el micro USB de 6. ROOM EQ</span>
+        </div>
         <div id="align-list" class="align-list" style="margin-top:2px;gap:10px;"></div>
       </div>
       <div class="card" style="justify-content:space-between;gap:14px;">

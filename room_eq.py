@@ -342,3 +342,74 @@ def measure_with_usb_mic():
         return jsonify({"ok": True, "text": "\n".join(lines), "points": len(lines)}), 200
     except Exception as exc:
         return jsonify({"ok": False, "error": f"Fallo en medicion USB: {exc}"}), 200
+
+from scipy.signal import correlate
+
+@room_bp.route("/api/measure_delays", methods=("POST",))
+def measure_channel_delays():
+    c = None
+    try:
+        data = request.get_json(silent=True) or {}
+        mic_dev = str(data.get("mic", "")).strip()
+        ref_ch = int(data.get("ref_ch", 0))
+        if not mic_dev:
+            return jsonify({"ok": False, "error": "Selecciona un microfono USB primero (en 6. ROOM EQ o aqui)."}), 200
+
+        c = _cdsp()
+        orig_cfg = c.config.active()
+        n_ch = len(orig_cfg.get("mixers", {}).get("stereo_a_3vias", {}).get("mapping", [])) or 6
+
+        sr = 48000
+        dur = 0.7
+        n = int(sr * dur)
+        t = np.linspace(0, dur, n, endpoint=False)
+        f1, f2 = 40.0, 16000.0
+        K = dur * f1 / np.log(f2 / f1)
+        L_c = dur / np.log(f2 / f1)
+        sweep = (0.35 * np.sin(2.0 * np.pi * K * (np.exp(t / L_c) - 1.0))).astype(np.float32)
+        inv_f = sweep[::-1] * np.exp(-t / L_c)
+
+        arrival_samples = {}
+        try:
+            for ch in range(n_ch):
+                test_cfg = _json.loads(_json.dumps(orig_cfg))
+                mapping = test_cfg["mixers"]["stereo_a_3vias"]["mapping"]
+                for i in range(n_ch):
+                    mapping[i]["sources"][0]["mute"] = (i != ch)
+                c.config.set_active(test_cfg)
+
+                stereo = np.zeros((n, 2), dtype=np.float32)
+                stereo[:, ch % 2] = sweep
+                pcm = (stereo * 32767.0).astype(np.int16)
+
+                with tempfile.TemporaryDirectory() as tmpd:
+                    wp = os.path.join(tmpd, "p.wav")
+                    wr = os.path.join(tmpd, "r.wav")
+                    with wave.open(wp, "wb") as wf:
+                        wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(sr); wf.writeframes(pcm.tobytes())
+                    rec = subprocess.Popen(["arecord", "-D", mic_dev, "-f", "S16_LE", "-r", str(sr), "-c", "1", "-d", "1", wr], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    subprocess.run(["aplay", "-D", "plughw:Loopback,0,0", wp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
+                    rec.wait(timeout=4)
+                    with wave.open(wr, "rb") as rf:
+                        raw = np.frombuffer(rf.readframes(rf.getnframes()), dtype=np.int16).astype(np.float64) / 32768.0
+
+                fft_len = 1 << int(np.ceil(np.log2(len(raw) + len(inv_f))))
+                ir = np.real(np.fft.ifft(np.fft.rfft(raw, fft_len) * np.fft.rfft(inv_f, fft_len), fft_len))
+                arrival_samples[ch] = int(np.argmax(np.abs(ir)))
+        finally:
+            c.config.set_active(orig_cfg)
+            c.disconnect()
+
+        ref_sample = arrival_samples.get(ref_ch, min(arrival_samples.values()))
+        delays_ms = {}
+        for ch, smp in arrival_samples.items():
+            # Si llega antes que la referencia (smp < ref_sample), necesita retardo positivo
+            diff_ms = max(0.0, round(((ref_sample - smp) / sr) * 1000.0, 2))
+            delays_ms[str(ch)] = diff_ms
+
+        return jsonify({"ok": True, "ref_ch": ref_ch, "delays_ms": delays_ms}), 200
+    except Exception as exc:
+        if c:
+            try: c.disconnect()
+            except: pass
+        return jsonify({"ok": False, "error": f"Error midiendo retardos: {exc}"}), 200

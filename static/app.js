@@ -715,7 +715,7 @@ function animateAnalogVus() {
 }
 
 async function updateAll() {
-  buildStrips();buildAlignBoard();
+  buildStrips();buildAlignBoard(); if(typeof syncDelayRefOptions==='function') syncDelayRefOptions();
   try {
     const r = await fetch("/api/status"), d = await r.json();
     if (d.ok) {
@@ -1302,7 +1302,7 @@ function applyTopologyToUI(ways) {
     mg.innerHTML = lbls.map((l, i) => `<div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m${i}" style="background:${cols[i]}"></div></div><span>${l}</span></div>`).join("");
   }
   buildStrips();
-  buildAlignBoard();
+  buildAlignBoard(); if(typeof syncDelayRefOptions==='function') syncDelayRefOptions();
   renderDriverLimits();
   renderXover3Cards();
 }
@@ -1530,4 +1530,63 @@ async function measureWithUsb(side) {
   } finally {
     if (btn) btn.classList.remove("on");
   }
+}
+
+
+let lastMeasuredDelays = null;
+
+function syncDelayRefOptions() {
+  const sel = document.getElementById("delay-ref-ch");
+  if (!sel) return;
+  const cur = sel.value || "0";
+  sel.innerHTML = stripNames.map((n, i) => `<option value="${i}" ${String(i)===cur?'selected':''}>Ref: ${n}</option>`).join("");
+}
+
+async function runAutoDelayMeasure() {
+  const msg = document.getElementById("delay-meas-msg");
+  const btn = document.getElementById("btn-meas-delays");
+  const appBtn = document.getElementById("btn-apply-delays");
+  let mic = (document.getElementById("usb-mic-select") || {}).value || "";
+  if (!mic) {
+    try {
+      const rDev = await fetch("/api/room_eq/devices"), dDev = await rDev.json();
+      if (dDev.ok && dDev.mics.length) mic = dDev.mics[0].device;
+    } catch (e) {}
+  }
+  if (!mic) { msg.innerText = "Conecta el micro USB a la Pi primero."; return; }
+
+  const ref_ch = parseInt(document.getElementById("delay-ref-ch").value || "0", 10);
+  btn.disabled = true; appBtn.style.display = "none";
+  msg.innerText = "Emitiendo pulsos por cada vía (no hacer ruido)...";
+  try {
+    const r = await fetch("/api/measure_delays", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({mic, ref_ch})
+    });
+    const d = await r.json();
+    if (d.ok) {
+      lastMeasuredDelays = d.delays_ms;
+      const summary = Object.entries(d.delays_ms).map(([ch, ms]) => `OUT${Number(ch)+1}: +${ms}ms`).join(" | ");
+      msg.innerText = "✓ " + summary;
+      appBtn.style.display = "inline-block";
+    } else {
+      msg.innerText = d.error || "Error midiendo retardos";
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function applyMeasuredDelays() {
+  if (!lastMeasuredDelays) return;
+  const msg = document.getElementById("delay-meas-msg");
+  msg.innerText = "Aplicando retardos en CamillaDSP...";
+  for (const [ch, ms] of Object.entries(lastMeasuredDelays)) {
+    await fetch("/api/strip_set", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ch: Number(ch), param: "delay", val: Number(ms)})
+    });
+  }
+  msg.innerText = "✓ Retardos aplicados a todas las vías.";
+  updateAll();
 }
