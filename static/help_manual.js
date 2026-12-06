@@ -57,6 +57,16 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>💡 Consejo Práctico — Seguridad en Tweeters:</strong> Nunca desactives el filtro HP en una vía de agudos o medios sin condensador físico de protección."]
   },
   {
+    id: "monpro", num: "Cap. 7", title: "7. MONITOR PRO — Respuesta Global, Espectrograma y Dinámica",
+    summary: "Tres analizadores avanzados acoplados al RTA de 31 bandas: Suma Acústica Total, Cascada Temporal y Crest Factor.",
+    svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="12" width="572" height="32" rx="5" fill="#0f172a" stroke="#2dd4bf"/><text x="300" y="32" fill="#2dd4bf" font-size="9.5" font-weight="bold" text-anchor="middle">RTA 31 BANDAS + 3 VISTAS SELECCIONABLES ABAJO</text><text x="300" y="66" fill="#e2e8f0" font-size="9" text-anchor="middle">1. Respuesta Global (dB + Fase)  •  2. Espectrograma Cascada  •  3. Dinámica Pico vs RMS</text></svg>`,
+    steps: [
+      "<strong>1. Respuesta Global (dB + Fase):</strong> Muestra la suma acústica real resultante de combinar tus filtros Crossover, PEQ, Ganancias y Retardos.",
+      "<strong>2. Espectrograma / Cascada:</strong> Mapa de calor tiempo-frecuencia para identificar qué notas graves quedan resonando más tiempo en sala.",
+      "<strong>3. Dinámica (Pico vs RMS):</strong> Mide en vivo el Crest Factor (rango dinámico real en dB) de la grabación."
+    ]
+  },
+  {
     id: "config", num: "Cap. 6", title: "7. CONFIG — Topología 2/3/4 Vías, Protección y Manual",
     summary: "Selector de arquitectura DAC8x (4, 6 u 8 canales), límites seguros por driver y guía completa.",
     svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="16" y="12" width="568" height="32" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="300" y="32" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">SELECTOR DE TOPOLOGÍA: 2 VÍAS (4ch) • 3 VÍAS (6ch) • 4 VÍAS (8ch)</text><rect x="16" y="50" width="568" height="34" rx="6" fill="#1e293b" stroke="#f87171"/><text x="300" y="71" fill="#f87171" font-size="10" font-weight="bold" text-anchor="middle">PROTECCIÓN DE DRIVERS: Topes Min Hz / Max Hz infranqueables por vía</text></svg>`,
@@ -131,6 +141,7 @@ function openActiveTabHelp() {
     "tab-ajuste": "ajuste",
     "tab-rtaeq": "rtaeq",
     "tab-xover3": "crossover",
+    "tab-monpro": "monpro",
     "tab-config": "config",
     "tab-roomeq": "roomeq"
   };

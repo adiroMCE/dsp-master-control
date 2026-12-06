@@ -723,7 +723,7 @@ async function updateAll() {
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
-      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
+      drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms); if(typeof updateMonPro==='function') updateMonPro(d.pb_rms, d.cap_rms); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
@@ -1589,4 +1589,172 @@ async function applyMeasuredDelays() {
   }
   msg.innerText = "✓ Retardos aplicados a todas las vías.";
   updateAll();
+}
+
+
+let monProMode = "resp";
+let specHistory = [];
+let dynHistory = [];
+
+function initMonProTab() {
+  drawMonProMain();
+}
+
+function setMonProMode(mode) {
+  monProMode = mode;
+  ["resp", "spec", "dyn"].forEach(m => {
+    const b = document.getElementById("mp-mode-" + m);
+    if (b) b.classList.toggle("active", m === mode);
+  });
+  drawMonProMain();
+}
+
+function updateMonPro(pbRms, capRms) {
+  const cvRta = document.getElementById("monProRtaCanvas");
+  const cvMain = document.getElementById("monProMainCanvas");
+  if (!cvMain || !cvMain.offsetParent) return;
+
+  // 1. Dibujar RTA superior sincronizado
+  if (cvRta) {
+    const ctx = cvRta.getContext("2d"), W = cvRta.width, H = cvRta.height;
+    ctx.clearRect(0, 0, W, H); ctx.font = "10px monospace"; ctx.textAlign = "center";
+    const colW = (W - 60) / isoFreqs31.length;
+    isoFreqs31.forEach((f, idx) => {
+      const x = studioFreqToX(f, W);
+      ctx.fillStyle = "#7c8ba3"; ctx.fillText(f >= 1000 ? (f/1000)+"K" : String(f), x, 12);
+      const bw = Math.max(8, colW - 4), sH = (H - 24) / 14;
+      for (let s = 0; s < 14; s++) {
+        const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
+        ctx.fillStyle = act ? (s > 11 ? "#38bdf8" : "#2dd4bf") : "rgba(30,48,68,0.45)";
+        ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(2, sH - 2));
+      }
+    });
+  }
+
+  // 2. Actualizar historiales de espectrograma y dinamica
+  specHistory.unshift([...studioRtaLevels]);
+  if (specHistory.length > 65) specHistory.pop();
+
+  const rmsDb = Array.isArray(capRms) ? Math.max(capRms[0], capRms[1]) : -60;
+  const peakDb = Array.isArray(pbRms) && pbRms.length ? Math.min(0, Math.max(...pbRms) + 6.5) : rmsDb;
+  const crest = Math.max(0, peakDb - rmsDb);
+  dynHistory.push({rms: rmsDb, peak: peakDb});
+  if (dynHistory.length > 140) dynHistory.shift();
+
+  const tel = document.getElementById("monpro-telemetry");
+  if (tel) tel.innerText = `Crest Factor: ${crest.toFixed(1)} dB | Peak: ${peakDb.toFixed(1)} dBFS | RMS: ${rmsDb.toFixed(1)} dBFS`;
+
+  drawMonProMain();
+}
+
+function drawMonProMain() {
+  const cv = document.getElementById("monProMainCanvas");
+  if (!cv) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, pH = H - 22;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "10px monospace";
+
+  if (monProMode === "resp") {
+    // MODO 1: Respuesta Global Acustica (Magnitud dB + Fase acumulada)
+    ctx.textAlign = "center";
+    isoFreqs31.forEach(f => {
+      const x = studioFreqToX(f, W);
+      ctx.strokeStyle = [100, 1000, 10000].includes(f) ? "rgba(148,163,184,0.4)" : "rgba(51,65,85,0.35)";
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, pH); ctx.stroke();
+      if ([50, 100, 250, 500, 1000, 2500, 5000, 10000].includes(f)) {
+        ctx.fillStyle = "#94a3b8"; ctx.fillText(f >= 1000 ? (f/1000)+"k" : f, x, H - 6);
+      }
+    });
+    ctx.textAlign = "left";
+    [-18, -12, -6, 0, 6, 12].forEach(db => {
+      const y = ((12 - db) / 30) * pH;
+      ctx.strokeStyle = db === 0 ? "#4ade80" : "rgba(51,65,85,0.3)";
+      ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 10, y); ctx.stroke();
+      ctx.fillStyle = db === 0 ? "#86efac" : "#64748b"; ctx.fillText((db>0?"+":"")+db+"dB", 4, y + 3);
+    });
+
+    // Curva Fase Total (naranja punteada) y Magnitud Suma Total (blanca solida)
+    ctx.save(); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.beginPath();
+    for (let px = 42; px <= W - 14; px += 3) {
+      const f = studioXToFreq(px, W);
+      let phaseRad = 0;
+      xover3State.forEach((w, wi) => {
+        const ch = w.chs[0];
+        const dlyMs = stripCache[ch] ? Number(stripCache[ch].delay || 0) : 0;
+        if (w.hp.on && w.hp.freq > 20) phaseRad += (w.hp.order * 0.45) * Math.atan(w.hp.freq / f);
+        if (w.lp.on && w.lp.freq < 20000) phaseRad -= (w.lp.order * 0.45) * Math.atan(f / w.lp.freq);
+        phaseRad -= 2 * Math.PI * f * (dlyMs / 1000);
+      });
+      const wrapped = Math.atan2(Math.sin(phaseRad), Math.cos(phaseRad));
+      const y = (pH / 2) - (wrapped / Math.PI) * (pH * 0.42);
+      if (px === 42) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+    }
+    ctx.stroke(); ctx.restore();
+
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.6; ctx.beginPath();
+    for (let px = 42; px <= W - 14; px += 2) {
+      const f = studioXToFreq(px, W);
+      let linSum = 0;
+      xover3State.forEach(w => {
+        const ch = w.chs[0];
+        const chGain = stripCache[ch] ? Number(stripCache[ch].gain || 0) : 0;
+        let wayDb = xoverWayDb(w, f) + chGain;
+        (studioAllBands[ch] || []).forEach(b => wayDb += bandGainAt(b, f));
+        linSum += Math.pow(10, wayDb / 20);
+      });
+      const totDb = 20 * Math.log10(Math.max(1e-4, linSum));
+      const y = Math.max(3, Math.min(pH - 3, ((12 - Math.max(-18, Math.min(12, totDb))) / 30) * pH));
+      if (px === 42) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.fillText("━ Magnitud Suma Total (dB)", 52, 16);
+    ctx.fillStyle = "#f59e0b"; ctx.fillText("┄ Fase Acumulada (-180°/+180°)", 235, 16);
+
+  } else if (monProMode === "spec") {
+    // MODO 2: Espectrograma / Cascada Tiempo-Frecuencia
+    const rows = Math.max(1, specHistory.length);
+    const rowH = pH / 65;
+    const colW = (W - 56) / isoFreqs31.length;
+    specHistory.forEach((slice, rIdx) => {
+      slice.forEach((val, cIdx) => {
+        const x = studioFreqToX(isoFreqs31[cIdx], W) - colW / 2;
+        const norm = Math.max(0, Math.min(1, val / 14));
+        const hue = Math.round((1 - norm) * 230);
+        ctx.fillStyle = norm < 0.08 ? "#0b101b" : `hsl(${hue}, 90%, ${25 + norm * 35}%)`;
+        ctx.fillRect(x, rIdx * rowH, Math.max(4, colW - 1), Math.ceil(rowH));
+      });
+    });
+    ctx.textAlign = "center"; ctx.fillStyle = "#94a3b8";
+    [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].forEach(f => {
+      ctx.fillText(f >= 1000 ? (f/1000)+"k" : f, studioFreqToX(f, W), H - 6);
+    });
+
+  } else {
+    // MODO 3: Historial Dinamica (Pico vs RMS)
+    ctx.textAlign = "left";
+    [0, -10, -20, -30, -40, -50, -60].forEach(db => {
+      const y = ((0 - db) / 60) * pH;
+      ctx.strokeStyle = "rgba(51,65,85,0.35)";
+      ctx.beginPath(); ctx.moveTo(42, y); ctx.lineTo(W - 10, y); ctx.stroke();
+      ctx.fillStyle = "#64748b"; ctx.fillText(db + "dB", 4, y + 3);
+    });
+    if (dynHistory.length > 1) {
+      const stepX = (W - 56) / 140;
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
+      dynHistory.forEach((pt, i) => {
+        const x = 44 + i * stepX, y = Math.max(2, Math.min(pH - 2, ((0 - Math.max(-60, pt.peak)) / 60) * pH));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      ctx.strokeStyle = "#4ade80"; ctx.lineWidth = 2.2; ctx.beginPath();
+      dynHistory.forEach((pt, i) => {
+        const x = 44 + i * stepX, y = Math.max(2, Math.min(pH - 2, ((0 - Math.max(-60, pt.rms)) / 60) * pH));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#38bdf8"; ctx.fillText("━ Pico Instantáneo (dBFS)", 52, 16);
+    ctx.fillStyle = "#4ade80"; ctx.fillText("━ Nivel RMS Medio (dBFS)", 230, 16);
+  }
 }
