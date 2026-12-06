@@ -1,0 +1,109 @@
+const DSP_MANUAL_CHAPTERS = [
+  {
+    id: "escucha", num: "Cap. 1", title: "1. ESCUCHA — Vúmetros Luxman, Roon y Perfiles FIR",
+    summary: "Supervisión estéreo, metadatos Roon, perfiles FIR globales y correlación de fase.",
+    svg: `<svg viewBox="0 0 600 110" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="12" y="14" width="175" height="82" rx="6" fill="#131b2b" stroke="#38bdf8"/><text x="99" y="42" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">ROON + 4 PERFILES FIR</text><text x="99" y="64" fill="#cbd5e1" font-size="9" text-anchor="middle">Carátula • Toggle FIR ON/OFF</text><circle cx="295" cy="55" r="38" fill="#041209" stroke="#22c55e"/><ellipse cx="295" cy="55" rx="12" ry="28" transform="rotate(-20 295 55)" fill="none" stroke="#4ade80" stroke-width="2"/><text x="295" y="102" fill="#86efac" font-size="8.5" text-anchor="middle">Goniómetro + Correlación</text><rect x="395" y="14" width="192" height="82" rx="6" fill="#131b2b" stroke="#f59e0b"/><rect x="410" y="24" width="76" height="44" rx="4" fill="#f6dd95"/><line x1="448" y1="64" x2="470" y2="34" stroke="#dc2626" stroke-width="2"/><rect x="496" y="24" width="76" height="44" rx="4" fill="#f6dd95"/><line x1="534" y1="64" x2="556" y2="34" stroke="#dc2626" stroke-width="2"/><text x="491" y="84" fill="#fbbf24" font-size="9" font-weight="bold" text-anchor="middle">Vúmetros Luxman (Modo Retro)</text></svg>`,
+    steps: [
+      "<strong>Modo Retro / Lab:</strong> Alterna arriba a la derecha entre barras LED y los vúmetros analógicos Luxman.",
+      "<strong>Perfiles FIR (Toggle):</strong> Pulsa <em>Ref. Lineal, Harman, Cine o Válvulas</em> para activarlos; vuelve a pulsar el activo para liberarlo.",
+      "<strong>Fase y Goniómetro:</strong> Verifica que la correlación esté hacia <strong>+1</strong> y el trazo sea equilibrado."
+    ]
+  },
+  {
+    id: "ruteo", num: "Cap. 2", title: "2. RUTEO / VIAS — Matriz DAC8x, PEQ Roon y FIR por Canal",
+    summary: "Control individual de cada salida física (4, 6 u 8 canales), PEQ visual y FIR.",
+    svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="18" width="110" height="64" rx="6" fill="#162033" stroke="#38bdf8"/><text x="69" y="54" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">INPUT 1 / 2</text><rect x="148" y="14" width="438" height="72" rx="6" fill="#131b2b" stroke="#f59e0b"/><text x="367" y="38" fill="#fbbf24" font-size="10" font-weight="bold" text-anchor="middle">SALIDAS DAC8x (OUT 1..8)</text><text x="367" y="62" fill="#e2e8f0" font-size="9.5" text-anchor="middle">Selector L/R • PEQ Visual Roon (rueda = Q) • Crossover • FIR .WAV • Delay • Gain • Invert • Mute</text></svg>`,
+    steps: [
+      "<strong>PEQ Visual Roon:</strong> Arrastra los nodos de color en la curva y usa la <strong>rueda del ratón</strong> para cambiar el factor Q.",
+      "<strong>FIR Individual:</strong> Sube o selecciona un impulso <code>.wav</code> dedicado por salida.",
+      "<strong>Aislamiento:</strong> Usa <em>MUTE</em> e <em>INVERT (180°)</em> para comprobar sumas de fase entre vías."
+    ]
+  },
+  {
+    id: "ajuste", num: "Cap. 3", title: "3. AJUSTE FINO — Alineación (ms/cm), Memorias y YAML",
+    summary: "Sincronización acústica de drivers, 4 memorias completas y guardado permanente.",
+    svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="14" width="310" height="72" rx="6" fill="#131b2b" stroke="#38bdf8"/><text x="169" y="38" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">ALINEACIÓN TEMPORAL (34.3 cm = 1.00 ms)</text><text x="169" y="62" fill="#cbd5e1" font-size="9" text-anchor="middle">Retrasa tweeters/medios • Botón RESET DELAYS (0.00 ms)</text><rect x="340" y="14" width="246" height="72" rx="6" fill="#131b2b" stroke="#f59e0b"/><text x="463" y="38" fill="#fbbf24" font-size="10" font-weight="bold" text-anchor="middle">MEMORIAS A-D + YAML</text><text x="463" y="62" fill="#cbd5e1" font-size="9" text-anchor="middle">Vuelca cambios a crossover_3vias.yml</text></svg>`,
+    steps: [
+      "<strong>Distancia Física:</strong> Introduce los centímetros de adelanto del tweeter respecto al woofer para alinear impulsos.",
+      "<strong>Guardado Permanente:</strong> Pulsa <strong>GUARDAR EN YAML PERMANENTE</strong> para conservar tus ajustes tras reiniciar la Pi."
+    ]
+  },
+  {
+    id: "rtaeq", num: "Cap. 4", title: "4. ANALIZADOR + EQ — Espectro 31 Bandas en Vivo",
+    summary: "Analizador RTA ISO 1/3 octava alineado verticalmente con el editor paramétrico.",
+    svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="12" width="572" height="34" rx="5" fill="#0f172a" stroke="#2dd4bf"/><text x="300" y="33" fill="#2dd4bf" font-size="9.5" font-weight="bold" text-anchor="middle">ANALIZADOR RTA 31 BANDAS ISO (25 Hz — 20 kHz)</text><rect x="14" y="52" width="572" height="36" rx="5" fill="#0f172a" stroke="#818cf8"/><text x="300" y="74" fill="#a5b4fc" font-size="9.5" font-weight="bold" text-anchor="middle">CURVA PEQ ARRASTRABLE ALINEADA EN Hz (Auto-Aplicar en vivo)</text></svg>`,
+    steps: [
+      "<strong>Correspondencia Vertical 1:1:</strong> Cada barra LED coincide en frecuencia exacta con el nodo inferior.",
+      "<strong>Auto-Aplicar:</strong> Al soltar un punto en la gráfica se envía al instante a CamillaDSP."
+    ]
+  },
+  {
+    id: "crossover", num: "Cap. 5", title: "5. CROSSOVER — Filtros Activos y Burbujas HP/LP",
+    summary: "Diseño gráfico de pendientes acústicas Linkwitz-Riley y Butterworth con vías independientes.",
+    svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><path d="M 24 30 L 170 30 Q 210 30 245 86" fill="none" stroke="#f87171" stroke-width="2.5"/><path d="M 160 86 Q 195 30 235 30 L 375 30 Q 415 30 450 86" fill="none" stroke="#4ade80" stroke-width="2.5"/><path d="M 365 86 Q 400 30 440 30 L 575 30" fill="none" stroke="#38bdf8" stroke-width="2.5"/><circle cx="195" cy="48" r="9" fill="#f87171"/><text x="195" y="51" fill="#0b101b" font-size="7" font-weight="bold" text-anchor="middle">LP</text><circle cx="218" cy="34" r="9" fill="#4ade80"/><text x="218" y="37" fill="#0b101b" font-size="7" font-weight="bold" text-anchor="middle">HP</text><text x="465" y="76" fill="#fbbf24" font-size="9" text-anchor="middle">Clic derecho en burbuja: 12-48dB / LR-BW</text></svg>`,
+    steps: [
+      "<strong>Burbujas Separadas HP / LP:</strong> Desplazadas entre sí para que nunca se tapen aunque coincidan en frecuencia.",
+      "<strong>Clic Derecho Contextual:</strong> Cambia pendiente (12, 24, 36, 48 dB/oct) y familia (LR / BW) sobre cada nodo.",
+      "<strong>Solapamiento Libre:</strong> Cada vía es independiente y respeta los límites de seguridad de <em>6. Config</em>."
+    ]
+  },
+  {
+    id: "config", num: "Cap. 6", title: "6. CONFIG — Topología 2/3/4 Vías, Protección y Manual",
+    summary: "Selector de arquitectura DAC8x (4, 6 u 8 canales), límites seguros por driver y guía completa.",
+    svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="16" y="12" width="568" height="32" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="300" y="32" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">SELECTOR DE TOPOLOGÍA: 2 VÍAS (4ch) • 3 VÍAS (6ch) • 4 VÍAS (8ch)</text><rect x="16" y="50" width="568" height="34" rx="6" fill="#1e293b" stroke="#f87171"/><text x="300" y="71" fill="#f87171" font-size="10" font-weight="bold" text-anchor="middle">PROTECCIÓN DE DRIVERS: Topes Min Hz / Max Hz infranqueables por vía</text></svg>`,
+    steps: [
+      "<strong>Topología Dinámica:</strong> Cambia entre 2, 3 o 4 vías y toda la consola (vúmetros, ruteo, delays, EQ y crossover) se reconfigura al instante.",
+      "<strong>Escudo de Drivers:</strong> Fija la frecuencia mínima segura (ej. 1500 Hz en agudos) para impedir cortes peligrosos."
+    ]
+  },
+  {
+    id: "roomeq", num: "Cap. 7", title: "7. ROOM EQ — Calibración Acústica (API REW + Micro USB)",
+    summary: "Integración directa con REW en PC o medición autónoma por micrófono USB en la Raspberry Pi y cálculo FIR.",
+    svg: `<svg viewBox="0 0 600 135" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="12" y="10" width="280" height="62" rx="6" fill="#131b2b" stroke="#38bdf8"/><text x="152" y="27" fill="#38bdf8" font-size="9.5" font-weight="bold" text-anchor="middle">A) PUENTE API DIRECTO REW (PC)</text><text x="22" y="43" fill="#e2e8f0" font-size="8.2">1. REW: Preferences → API → Start API Server</text><text x="22" y="57" fill="#86efac" font-size="8.2">2. Pon IP PC → Conectar → Importar a L / R</text><rect x="308" y="10" width="280" height="62" rx="6" fill="#131b2b" stroke="#4ade80"/><text x="448" y="27" fill="#4ade80" font-size="9.5" font-weight="bold" text-anchor="middle">B) MEDICIÓN AUTÓNOMA MICRO USB</text><text x="318" y="43" fill="#e2e8f0" font-size="8.2">1. Conecta UMIK-1 a la Pi y pulsa ↻</text><text x="318" y="57" fill="#86efac" font-size="8.2">2. Pulsa Medir Sala L y R (barrido 4s)</text><rect x="35" y="80" width="530" height="45" rx="6" fill="#162033" stroke="#f59e0b"/><text x="300" y="99" fill="#fbbf24" font-size="9.5" font-weight="bold" text-anchor="middle">CÁLCULO FIR (96 kHz): Target Harman/Plana • Rango 25-500 Hz • Max Boost +5 dB</text><text x="300" y="115" fill="#38bdf8" font-size="9" text-anchor="middle">Pulsa "CALCULAR FILTROS FIR" → Revisa 4 curvas → Pulsa "ACTIVAR ROOM EQ"</text></svg>`,
+    steps: [
+      "<strong>Opción A — API Directa REW (PC):</strong> En REW V5.30+ abre <em>Preferences → API → Start API Server</em>. Escribe la IP de tu PC en el cuadro A, pulsa <strong>Conectar</strong> e importa tus mediciones a L y R.",
+      "<strong>Opción B — Micro USB en Raspberry Pi:</strong> Conecta el UMIK-1 a la Pi, pulsa <strong>↻</strong> para detectarlo y haz clic en <strong>Medir Sala L</strong> y <strong>Medir Sala R</strong> (emite barrido logarítmico 20Hz-20kHz y deconvoluciona por FFT).",
+      "<strong>Cálculo y Activación FIR:</strong> Elige <em>Curva Harman</em> y rango <em>25 a 500 Hz</em> (para corregir modos de sala sin alterar el timbre arriba), pulsa <strong>CALCULAR FILTROS FIR</strong> y activa con <strong>ACTIVAR ROOM EQ</strong>."
+    ]
+  }
+];
+
+function openSectionHelp(chapterId) {
+  const ch = DSP_MANUAL_CHAPTERS.find(c => c.id === chapterId) || DSP_MANUAL_CHAPTERS[0];
+  const modal = document.getElementById("helpModal");
+  if (!modal) return;
+  document.getElementById("helpModalTitle").innerText = `${ch.num} — ${ch.title}`;
+  document.getElementById("helpModalBody").innerHTML = `
+    <p style="color:#cbd5e1;font-size:0.86rem;margin-bottom:10px;">${ch.summary}</p>
+    <div style="margin-bottom:12px;">${ch.svg}</div>
+    <ul style="display:flex;flex-direction:column;gap:8px;padding-left:18px;color:#e2e8f0;font-size:0.84rem;line-height:1.45;">
+      ${ch.steps.map(s => `<li>${s}</li>`).join("")}
+    </ul>
+  `;
+  modal.classList.add("open");
+}
+
+function closeHelpModal() {
+  const modal = document.getElementById("helpModal");
+  if (modal) modal.classList.remove("open");
+}
+
+function renderFullManualInConfig(selectedId = "roomeq") {
+  const toc = document.getElementById("manual-toc");
+  const view = document.getElementById("manual-chapter-view");
+  if (!toc || !view) return;
+  toc.innerHTML = DSP_MANUAL_CHAPTERS.map(c => `
+    <button type="button" class="s-btn ${c.id === selectedId ? 'on' : ''}" style="text-align:left;padding:6px 9px;" onclick="renderFullManualInConfig('${c.id}')">
+      ${c.num}: ${c.title.split("—")[0].trim()}
+    </button>
+  `).join("");
+  const ch = DSP_MANUAL_CHAPTERS.find(c => c.id === selectedId) || DSP_MANUAL_CHAPTERS[0];
+  view.innerHTML = `
+    <h3 style="color:var(--accent);font-size:0.95rem;margin-bottom:4px;">${ch.num} — ${ch.title}</h3>
+    <p style="color:var(--muted);font-size:0.8rem;margin-bottom:8px;">${ch.summary}</p>
+    <div style="margin-bottom:10px;">${ch.svg}</div>
+    <ul style="display:flex;flex-direction:column;gap:6px;padding-left:18px;color:#e2e8f0;font-size:0.8rem;line-height:1.4;">
+      ${ch.steps.map(s => `<li>${s}</li>`).join("")}
+    </ul>
+  `;
+}
