@@ -7,7 +7,9 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Modo Retro / Lab:</strong> Alterna arriba a la derecha entre barras LED y los vúmetros analógicos Luxman.",
       "<strong>Perfiles FIR (Toggle):</strong> Pulsa <em>Ref. Lineal, Harman, Cine o Válvulas</em> para activarlos; vuelve a pulsar el activo para liberarlo.",
       "<strong>Fase y Goniómetro:</strong> Verifica que la correlación esté hacia <strong>+1</strong> y el trazo sea equilibrado."
-    ]
+    ,
+      "<strong>💡 Consejo Práctico — Pausa Roon antes de medir:</strong> Como Roon y las mediciones comparten <code>hw:Loopback</code>, pon Roon en Pausa antes de lanzar barridos o pulsos de alineación.",
+      "<strong>💡 Consejo Práctico — Volumen de seguridad:</strong> Antes de activar un perfil FIR nuevo o hacer pruebas, sitúa el Volumen Maestro alrededor de <strong>-25 dB / -20 dB</strong>."]
   },
   {
     id: "ruteo", num: "Cap. 2", title: "2. RUTEO / VIAS — Matriz DAC8x, PEQ Roon y FIR por Canal",
@@ -17,7 +19,9 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>PEQ Visual Roon:</strong> Arrastra los nodos de color en la curva y usa la <strong>rueda del ratón</strong> para cambiar el factor Q.",
       "<strong>FIR Individual:</strong> Sube o selecciona un impulso <code>.wav</code> dedicado por salida.",
       "<strong>Aislamiento:</strong> Usa <em>MUTE</em> e <em>INVERT (180°)</em> para comprobar sumas de fase entre vías."
-    ]
+    ,
+      "<strong>💡 Consejo Práctico — Prueba de Fase en el Cruce:</strong> Pon ruido rosa, deja activas solo dos vías adyacentes (ej. Graves + Medios) y pulsa <strong>INVERT</strong> en una de ellas. Si el sonido cae en la zona de cruce, vuelve a 0°: significa que ambas vías están sumando correctamente.",
+      "<strong>💡 Consejo Práctico — Control de Calidad (Q):</strong> Usa Q estrechos (<code>Q = 4 a 10</code>) solo para atenuar resonancias puntuales de sala, y Q anchos (<code>Q = 0.7 a 1.5</code>) para ajustes tonales suaves."]
   },
   {
     id: "ajuste", num: "Cap. 3", title: "3. AJUSTE FINO — Alineación (ms/cm), Memorias y YAML",
@@ -26,7 +30,9 @@ const DSP_MANUAL_CHAPTERS = [
     steps: [
       "<strong>Distancia Física:</strong> Introduce los centímetros de adelanto del tweeter respecto al woofer para alinear impulsos.",
       "<strong>Guardado Permanente:</strong> Pulsa <strong>GUARDAR EN YAML PERMANENTE</strong> para conservar tus ajustes tras reiniciar la Pi."
-    ]
+    ,
+      "<strong>💡 Consejo Práctico — Orden de Calibración:</strong> 1º) Pulsa <em>RESET DELAYS (0.00 ms)</em>. 2º) Elige como referencia la vía más lenta (normalmente <strong>OUT 1 GR L</strong>). 3º) Coloca el micro a 1 metro o en el punto de escucha, guarda silencio y pulsa <strong>MEDIR RETARDOS</strong>.",
+      "<strong>💡 Consejo Práctico — No olvides el YAML:</strong> Todo ajuste en tiempo real vive en RAM; pulsa siempre <strong>GUARDAR EN YAML PERMANENTE</strong> cuando termines tu sesión de ajuste."]
   },
   {
     id: "rtaeq", num: "Cap. 4", title: "4. ANALIZADOR + EQ — Espectro 31 Bandas en Vivo",
@@ -35,7 +41,8 @@ const DSP_MANUAL_CHAPTERS = [
     steps: [
       "<strong>Correspondencia Vertical 1:1:</strong> Cada barra LED coincide en frecuencia exacta con el nodo inferior.",
       "<strong>Auto-Aplicar:</strong> Al soltar un punto en la gráfica se envía al instante a CamillaDSP."
-    ]
+    ,
+      "<strong>💡 Consejo Práctico — Cortar antes que realzar:</strong> Es mucho más limpio atenuar picos de sala (-3 a -10 dB) que intentar rellenar valles profundos con ganancia positiva (que exige mucha potencia al amplificador y al driver)."]
   },
   {
     id: "crossover", num: "Cap. 5", title: "5. CROSSOVER — Filtros Activos y Burbujas HP/LP",
@@ -45,7 +52,9 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Burbujas Separadas HP / LP:</strong> Desplazadas entre sí para que nunca se tapen aunque coincidan en frecuencia.",
       "<strong>Clic Derecho Contextual:</strong> Cambia pendiente (12, 24, 36, 48 dB/oct) y familia (LR / BW) sobre cada nodo.",
       "<strong>Solapamiento Libre:</strong> Cada vía es independiente y respeta los límites de seguridad de <em>6. Config</em>."
-    ]
+    ,
+      "<strong>💡 Consejo Práctico — Pendiente Acústica vs Eléctrica:</strong> Linkwitz-Riley 24 dB/oct (orden 4) ofrece suma plana de +0 dB en el cruce con ambos drivers en la misma polaridad.",
+      "<strong>💡 Consejo Práctico — Seguridad en Tweeters:</strong> Nunca desactives el filtro HP en una vía de agudos o medios sin condensador físico de protección."]
   },
   {
     id: "config", num: "Cap. 6", title: "7. CONFIG — Topología 2/3/4 Vías, Protección y Manual",
@@ -54,7 +63,8 @@ const DSP_MANUAL_CHAPTERS = [
     steps: [
       "<strong>Topología Dinámica:</strong> Cambia entre 2, 3 o 4 vías y toda la consola (vúmetros, ruteo, delays, EQ y crossover) se reconfigura al instante.",
       "<strong>Escudo de Drivers:</strong> Fija la frecuencia mínima segura (ej. 1500 Hz en agudos) para impedir cortes peligrosos."
-    ]
+    ,
+      "<strong>💡 Consejo Práctico — Primer Paso con el Okto DAC8 PRO:</strong> Antes de encender las etapas de potencia, selecciona tu topología (2, 3 o 4 vías) y guarda aquí los límites mínimos seguros de cada transductor."]
   },
   {
     id: "roomeq", num: "Cap. 7", title: "6. ROOM EQ — Calibración Acústica (API REW + Micro USB)",
@@ -64,7 +74,9 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Opción A — API Directa REW (PC):</strong> En REW V5.30+ abre <em>Preferences → API → Start API Server</em>. Escribe la IP de tu PC en el cuadro A, pulsa <strong>Conectar</strong> e importa tus mediciones a L y R.",
       "<strong>Opción B — Micro USB en Raspberry Pi:</strong> Conecta el UMIK-1 a la Pi, pulsa <strong>↻</strong> para detectarlo y haz clic en <strong>Medir Sala L</strong> y <strong>Medir Sala R</strong> (emite barrido logarítmico 20Hz-20kHz y deconvoluciona por FFT).",
       "<strong>Cálculo y Activación FIR:</strong> Elige <em>Curva Harman</em> y rango <em>25 a 500 Hz</em> (para corregir modos de sala sin alterar el timbre arriba), pulsa <strong>CALCULAR FILTROS FIR</strong> y activa con <strong>ACTIVAR ROOM EQ</strong>."
-    ]
+    ,
+      "<strong>💡 Consejo Práctico — Protocolo Room EQ (25–500 Hz):</strong> 1º) Pausa Roon y pon volumen a -20 dB. 2º) Mide Canal L y Canal R con el micro en el punto de escucha. 3º) Limita la corrección a <strong>25–500 Hz</strong> con <em>Max Boost +5 dB</em> y <em>Curva Harman</em> para domar modos de sala sin alterar el timbre natural de los drivers arriba.",
+      "<strong>💡 Consejo Práctico — Si usas REW en PC:</strong> Abre <em>Preferences → API → Start API Server</em> (puerto 4735) y asegúrate de que el firewall de Windows permita conexiones en red local."]
   }
 ];
 
