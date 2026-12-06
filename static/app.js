@@ -2135,8 +2135,11 @@ let fxActive = {ms: false, color: false, cf: false, tilt: false};
 function switchRackBank(bank) {
   document.getElementById("btn-rack-dyn").classList.toggle("on", bank === "dyn");
   document.getElementById("btn-rack-daw").classList.toggle("on", bank === "daw");
+  if (document.getElementById("btn-rack-mat")) document.getElementById("btn-rack-mat").classList.toggle("on", bank === "mat");
   document.getElementById("rack-bank-dyn").style.display = bank === "dyn" ? "grid" : "none";
   document.getElementById("rack-bank-daw").style.display = bank === "daw" ? "grid" : "none";
+  if (document.getElementById("rack-bank-mat")) document.getElementById("rack-bank-mat").style.display = bank === "mat" ? "block" : "none";
+  if (bank === "mat") loadRoutingMatrix();
   if (bank === "daw") { loadFxRack(); }
 }
 function toggleFxMod(m) {
@@ -2172,4 +2175,69 @@ async function saveFxRack() {
   };
   const r = await fetch("/api/fx_rack/state", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)}), d = await r.json();
   if (msg) msg.innerText = d.ok ? "✓ Add-ins DAW aplicados en CamillaDSP" : ("Error: " + d.error);
+}
+
+
+const MATRIX_ROWS = [
+  {id: "sub",   label: "1. Filtro Subsónico (15–45 Hz)"},
+  {id: "comp",  label: "2. Compresor / Limitador Dinámico"},
+  {id: "gate",  label: "3. Expansor / Puerta de Ruido"},
+  {id: "loud",  label: "4. Loudness Fisiológico"},
+  {id: "color", label: "5. Color Analógico (Triodo / Cinta)"},
+  {id: "tilt",  label: "6. Tilt EQ & Excitador de Aire 12 kHz"}
+];
+let routingMatrix = {};
+
+function renderRoutingMatrix() {
+  const tb = document.getElementById("fx-matrix-tbody");
+  if (!tb) return;
+  tb.innerHTML = MATRIX_ROWS.map(r => {
+    const row = routingMatrix[r.id] || {pre: true, w: false, m: false, t: false};
+    return `<tr style="border-bottom:1px solid #1e293b;">
+      <td style="text-align:left;padding:7px 8px;color:#e2e8f0;font-weight:500;">${r.label}</td>
+      <td><input type="checkbox" ${row.pre ? "checked" : ""} onchange="routingMatrix['${r.id}'].pre=this.checked"></td>
+      <td><input type="checkbox" ${row.w ? "checked" : ""} onchange="routingMatrix['${r.id}'].w=this.checked"></td>
+      <td><input type="checkbox" ${row.m ? "checked" : ""} onchange="routingMatrix['${r.id}'].m=this.checked"></td>
+      <td><input type="checkbox" ${row.t ? "checked" : ""} onchange="routingMatrix['${r.id}'].t=this.checked"></td>
+    </tr>`;
+  }).join("");
+}
+
+async function loadRoutingMatrix() {
+  try {
+    const r = await fetch("/api/fx_rack/matrix"), d = await r.json();
+    if (d.ok) { routingMatrix = d.matrix; renderRoutingMatrix(); }
+  } catch (e) {}
+}
+
+function presetRoutingMatrix(mode) {
+  if (mode === "global") {
+    MATRIX_ROWS.forEach(r => routingMatrix[r.id] = {pre: true, w: false, m: false, t: false});
+  } else if (mode === "multivia") {
+    routingMatrix = {
+      sub:   {pre: false, w: true,  m: false, t: false},
+      comp:  {pre: false, w: true,  m: false, t: true},
+      gate:  {pre: true,  w: false, m: false, t: false},
+      loud:  {pre: true,  w: false, m: false, t: false},
+      color: {pre: false, w: true,  m: true,  t: false},
+      tilt:  {pre: false, w: false, m: false, t: true}
+    };
+  }
+  renderRoutingMatrix();
+  saveRoutingMatrix();
+}
+
+async function saveRoutingMatrix() {
+  const msg = document.getElementById("dyn-msg");
+  if (msg) msg.innerText = "Aplicando matriz de ruteo por vía...";
+  try {
+    const r = await fetch("/api/fx_rack/matrix", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({matrix: routingMatrix})
+    }), d = await r.json();
+    if (msg) msg.innerText = d.ok ? "✓ Matriz de ruteo por vía aplicada en CamillaDSP" : ("Error: " + d.error);
+  } catch (e) {
+    if (msg) msg.innerText = "Error aplicando matriz";
+  }
 }
