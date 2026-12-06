@@ -86,10 +86,6 @@ def get_strips():
     try:
         c = get_cdsp()
         cfg = c.config.active()
-            n_ch_x = len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6
-            xmap = get_xover_map(n_ch_x)
-            if ch not in xmap:
-                return jsonify({'ok': False, 'error': 'Canal de salida no válido'}), 200
         cap, pb = c.levels.capture_rms(), c.levels.playback_rms()
         c.disconnect()
         m = cfg.get("mixers").get("stereo_a_3vias").get("mapping")
@@ -312,6 +308,10 @@ def channel_xover(ch):
         c = get_cdsp()
         try:
             cfg = c.config.active()
+            n_ch_x = len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6
+            xmap = get_xover_map(n_ch_x)
+            if ch not in xmap:
+                return jsonify({'ok': False, 'error': 'Canal de salida no válido'}), 200
             filters = cfg.get("filters", {})
             if not isinstance(filters, dict):
                 if updates is not None:
