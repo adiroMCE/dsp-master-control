@@ -759,7 +759,7 @@ async function updateAll() {
       studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.12);
     }
   }
-  if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
+  if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
@@ -829,7 +829,7 @@ async function fastTelemetryTick() {
           studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.16);
         }
       }
-      if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1]));
+      if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1]));
     }
   } catch (e) {} finally {
     statusBusy = false;
