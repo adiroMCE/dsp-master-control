@@ -176,67 +176,72 @@
         </div>
       </div>
 
-      <div class="dyn4-grid">
+      <div class="dyn2x2-grid">
         <!-- 1. Subsonico -->
-        <div class="card" style="justify-content:space-between;border-top:3px solid #f87171;">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <h2 style="color:#f87171;">1. Filtro Subsónico</h2>
-              <button class="s-btn" id="dyn-sub-on" style="width:auto;padding:4px 10px;" onclick="toggleDynModule('sub')">BYPASS</button>
-            </div>
-            <p style="font-size:0.73rem;color:var(--muted);margin-bottom:10px;">Corta retumbes infrasónicos y excursiones peligrosas del cono bajo 30 Hz.</p>
-            <div class="dyn-row"><label>Corte HPF (Hz)</label><input type="range" id="dyn-sub-freq" min="15" max="45" step="1" value="22" oninput="updDynLabels()"><span id="lbl-sub-freq">22 Hz</span></div>
-            <div class="dyn-row"><label>Pendiente</label><select id="dyn-sub-order" class="req-in" onchange="drawDynamicsCharts()"><option value="2">12 dB/oct</option><option value="4" selected>24 dB/oct</option><option value="6">36 dB/oct</option><option value="8">48 dB/oct</option></select><span>BW</span></div>
+        <div class="card" style="border-top:3px solid #f87171;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#f87171;">1. Filtro Subsónico</h2><span style="font-size:0.71rem;color:var(--muted);">Corta retumbes infrasónicos bajo 30 Hz</span></div>
+            <button class="s-btn" id="dyn-sub-on" style="width:auto;padding:4px 12px;" onclick="toggleDynModule('sub')">BYPASS</button>
           </div>
-          <canvas id="cvDynSub" width="260" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          <div class="dyn-split">
+            <div>
+              <div class="dyn-row"><label>Corte HPF</label><input type="range" id="dyn-sub-freq" min="15" max="45" step="1" value="22" oninput="updDynLabels()"><span id="lbl-sub-freq">22 Hz</span></div>
+              <div class="dyn-row"><label>Pendiente</label><select id="dyn-sub-order" class="req-in" onchange="drawDynamicsCharts()"><option value="2">12 dB/oct</option><option value="4" selected>24 dB/oct</option><option value="6">36 dB/oct</option><option value="8">48 dB/oct</option></select><span>BW</span></div>
+            </div>
+            <canvas id="cvDynSub" width="280" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          </div>
         </div>
 
         <!-- 2. Compresor Maestro -->
-        <div class="card" style="justify-content:space-between;border-top:3px solid #38bdf8;">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <h2 style="color:#38bdf8;">2. Compresor / Noche</h2>
-              <button class="s-btn" id="dyn-comp-on" style="width:auto;padding:4px 10px;" onclick="toggleDynModule('comp')">BYPASS</button>
-            </div>
-            <div class="dyn-row"><label>Threshold</label><input type="range" id="dyn-comp-thr" min="-40" max="0" step="0.5" value="-18" oninput="updDynLabels()"><span id="lbl-comp-thr">-18.0 dB</span></div>
-            <div class="dyn-row"><label>Ratio</label><input type="range" id="dyn-comp-rat" min="1.2" max="12" step="0.2" value="2.5" oninput="updDynLabels()"><span id="lbl-comp-rat">2.5 : 1</span></div>
-            <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-comp-att" min="1" max="100" step="1" value="15" oninput="updDynLabels()"><span id="lbl-comp-att">15 ms</span></div>
-            <div class="dyn-row"><label>Release</label><input type="range" id="dyn-comp-rel" min="20" max="500" step="10" value="120" oninput="updDynLabels()"><span id="lbl-comp-rel">120 ms</span></div>
-            <div class="dyn-row"><label>Makeup Gain</label><input type="range" id="dyn-comp-mak" min="0" max="12" step="0.5" value="2.0" oninput="updDynLabels()"><span id="lbl-comp-mak">+2.0 dB</span></div>
-            <label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:#cbd5e1;margin-top:6px;cursor:pointer;"><input type="checkbox" id="dyn-comp-clip" checked onchange="drawDynamicsCharts()" style="accent-color:#38bdf8;">Soft-Clip Limitador 0 dBFS</label>
+        <div class="card" style="border-top:3px solid #38bdf8;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#38bdf8;">2. Compresor / Modo Noche</h2><span style="font-size:0.71rem;color:var(--muted);">Control dinámico + Soft-Clip 0 dBFS</span></div>
+            <button class="s-btn" id="dyn-comp-on" style="width:auto;padding:4px 12px;" onclick="toggleDynModule('comp')">BYPASS</button>
           </div>
-          <canvas id="cvDynComp" width="260" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          <div class="dyn-split">
+            <div>
+              <div class="dyn-row"><label>Threshold</label><input type="range" id="dyn-comp-thr" min="-40" max="0" step="0.5" value="-18" oninput="updDynLabels()"><span id="lbl-comp-thr">-18.0 dB</span></div>
+              <div class="dyn-row"><label>Ratio</label><input type="range" id="dyn-comp-rat" min="1.2" max="12" step="0.2" value="2.5" oninput="updDynLabels()"><span id="lbl-comp-rat">2.5 : 1</span></div>
+              <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-comp-att" min="1" max="100" step="1" value="15" oninput="updDynLabels()"><span id="lbl-comp-att">15 ms</span></div>
+              <div class="dyn-row"><label>Release</label><input type="range" id="dyn-comp-rel" min="20" max="500" step="10" value="120" oninput="updDynLabels()"><span id="lbl-comp-rel">120 ms</span></div>
+              <div class="dyn-row"><label>Makeup</label><input type="range" id="dyn-comp-mak" min="0" max="12" step="0.5" value="2.0" oninput="updDynLabels()"><span id="lbl-comp-mak">+2.0 dB</span></div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:0.72rem;color:#cbd5e1;cursor:pointer;"><input type="checkbox" id="dyn-comp-clip" checked onchange="drawDynamicsCharts()" style="accent-color:#38bdf8;">Soft-Clip Limitador</label>
+            </div>
+            <canvas id="cvDynComp" width="280" height="165" style="width:100%;height:165px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          </div>
         </div>
 
         <!-- 3. Expansor / Noise Gate -->
-        <div class="card" style="justify-content:space-between;border-top:3px solid #4ade80;">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <h2 style="color:#4ade80;">3. Expansor / Gate</h2>
-              <button class="s-btn" id="dyn-gate-on" style="width:auto;padding:4px 10px;" onclick="toggleDynModule('gate')">BYPASS</button>
-            </div>
-            <p style="font-size:0.73rem;color:var(--muted);margin-bottom:10px;">Atenúa el ruido de fondo en pausas y pasajes muy silenciosos.</p>
-            <div class="dyn-row"><label>Threshold</label><input type="range" id="dyn-gate-thr" min="-85" max="-30" step="1" value="-62" oninput="updDynLabels()"><span id="lbl-gate-thr">-62 dB</span></div>
-            <div class="dyn-row"><label>Atenuación</label><input type="range" id="dyn-gate-att" min="-60" max="0" step="1" value="-24" oninput="updDynLabels()"><span id="lbl-gate-att">-24 dB</span></div>
-            <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-gate-attk" min="1" max="100" step="1" value="10" oninput="updDynLabels()"><span id="lbl-gate-attk">10 ms</span></div>
-            <div class="dyn-row"><label>Release</label><input type="range" id="dyn-gate-rel" min="30" max="600" step="10" value="180" oninput="updDynLabels()"><span id="lbl-gate-rel">180 ms</span></div>
+        <div class="card" style="border-top:3px solid #4ade80;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#4ade80;">3. Expansor / Noise Gate</h2><span style="font-size:0.71rem;color:var(--muted);">Silencio negro en pausas entre pistas</span></div>
+            <button class="s-btn" id="dyn-gate-on" style="width:auto;padding:4px 12px;" onclick="toggleDynModule('gate')">BYPASS</button>
           </div>
-          <canvas id="cvDynGate" width="260" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          <div class="dyn-split">
+            <div>
+              <div class="dyn-row"><label>Threshold</label><input type="range" id="dyn-gate-thr" min="-85" max="-30" step="1" value="-62" oninput="updDynLabels()"><span id="lbl-gate-thr">-62 dB</span></div>
+              <div class="dyn-row"><label>Atenuación</label><input type="range" id="dyn-gate-att" min="-60" max="0" step="1" value="-24" oninput="updDynLabels()"><span id="lbl-gate-att">-24 dB</span></div>
+              <div class="dyn-row"><label>Attack</label><input type="range" id="dyn-gate-attk" min="1" max="100" step="1" value="10" oninput="updDynLabels()"><span id="lbl-gate-attk">10 ms</span></div>
+              <div class="dyn-row"><label>Release</label><input type="range" id="dyn-gate-rel" min="30" max="600" step="10" value="180" oninput="updDynLabels()"><span id="lbl-gate-rel">180 ms</span></div>
+            </div>
+            <canvas id="cvDynGate" width="280" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          </div>
         </div>
 
         <!-- 4. Loudness Fisiologico -->
-        <div class="card" style="justify-content:space-between;border-top:3px solid #fbbf24;">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <h2 style="color:#fbbf24;">4. Loudness ISO</h2>
-              <button class="s-btn" id="dyn-loud-on" style="width:auto;padding:4px 10px;" onclick="toggleDynModule('loud')">BYPASS</button>
-            </div>
-            <p style="font-size:0.73rem;color:var(--muted);margin-bottom:10px;">Compensación Fletcher-Munson automática según el volumen maestro.</p>
-            <div class="dyn-row"><label>Nivel Ref.</label><input type="range" id="dyn-loud-ref" min="-45" max="-10" step="1" value="-25" oninput="updDynLabels()"><span id="lbl-loud-ref">-25 dB</span></div>
-            <div class="dyn-row"><label>Realce Graves</label><input type="range" id="dyn-loud-low" min="0" max="10" step="0.5" value="5.0" oninput="updDynLabels()"><span id="lbl-loud-low">+5.0 dB</span></div>
-            <div class="dyn-row"><label>Realce Agudos</label><input type="range" id="dyn-loud-high" min="0" max="10" step="0.5" value="3.5" oninput="updDynLabels()"><span id="lbl-loud-high">+3.5 dB</span></div>
+        <div class="card" style="border-top:3px solid #fbbf24;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="color:#fbbf24;">4. Loudness Fisiológico ISO</h2><span style="font-size:0.71rem;color:var(--muted);">Compensación Fletcher-Munson a bajo volumen</span></div>
+            <button class="s-btn" id="dyn-loud-on" style="width:auto;padding:4px 12px;" onclick="toggleDynModule('loud')">BYPASS</button>
           </div>
-          <canvas id="cvDynLoud" width="260" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          <div class="dyn-split">
+            <div>
+              <div class="dyn-row"><label>Nivel Ref.</label><input type="range" id="dyn-loud-ref" min="-45" max="-10" step="1" value="-25" oninput="updDynLabels()"><span id="lbl-loud-ref">-25 dB</span></div>
+              <div class="dyn-row"><label>Graves</label><input type="range" id="dyn-loud-low" min="0" max="10" step="0.5" value="5.0" oninput="updDynLabels()"><span id="lbl-loud-low">+5.0 dB</span></div>
+              <div class="dyn-row"><label>Agudos</label><input type="range" id="dyn-loud-high" min="0" max="10" step="0.5" value="3.5" oninput="updDynLabels()"><span id="lbl-loud-high">+3.5 dB</span></div>
+            </div>
+            <canvas id="cvDynLoud" width="280" height="145" style="width:100%;height:145px;background:#0b101b;border:1px solid #28354d;border-radius:6px;"></canvas>
+          </div>
         </div>
       </div>
     </div>
