@@ -289,7 +289,8 @@
           </div>
           <input id="lv2-search-input" type="text" placeholder="🔍 Filtrar plugin (ej. comp, tube, eq, limiter, reverb...)" oninput="filterLv2Catalog()" style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:5px 8px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:6px;font-size:12px;">
         <select id="lv2-plugin-select" size="5" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #28354d;border-radius:6px;padding:6px;font-size:0.75rem;"></select>
-          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+          <div id="lv2-plugin-desc" style="margin-top:6px;padding:6px 8px;background:#090d16;border:1px solid #1e293b;border-radius:6px;font-size:11px;line-height:1.35;color:#cbd5e1;min-height:30px;">💡 Pasa el ratón o selecciona un plugin LV2 de la lista para ver qué hace antes de cargarlo.</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
           <button class="btn-apply" style="padding:5px 12px;font-size:12px;" onclick="controlLv2Host('start')">▶ Cargar LV2</button>
           <button class="btn-bypass" style="padding:5px 10px;font-size:12px;" onclick="controlLv2Host('stop')">■ Detener</button>
           <span id="lv2-host-status" style="font-size:11px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Host LV2 en espera</span>

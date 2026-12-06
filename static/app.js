@@ -2190,12 +2190,67 @@ async function loadLv2Catalog() {
 
 
 let allLv2Plugins = [];
+
+function describeLv2Plugin(name, uri) {
+  const s = (name + " " + uri).toLowerCase();
+  const ch = s.includes("_ms") || s.includes("mid_side") ? "Mid/Side (Centro + Lateral)"
+           : s.includes("_lr") || s.includes("left_right") ? "Dual Mono L/R independiente"
+           : s.includes("stereo") || s.includes("_x2") ? "Estéreo"
+           : s.includes("mono") || s.includes("_x1") ? "Mono" : "Multicanal";
+
+  let role = "Procesador DAW nativo LV2 de alta precisión.";
+  if (s.includes("mb_compressor") || s.includes("multiband_compressor"))
+    role = "Compresor Multibanda: controla graves, medios y agudos por separado para dar pegada y equilibrio.";
+  else if (s.includes("sc_compressor") || s.includes("sidechain"))
+    role = "Compresor Sidechain: atenúa la señal siguiendo una entrada externa para limpiar graves.";
+  else if (s.includes("compressor") || s.includes("zamcomp") || s.includes("dyna_processor"))
+    role = "Compresor Dinámico: reduce picos y nivela el rango dinámico con ataque/relajación de estudio.";
+  else if (s.includes("limiter") || s.includes("maximizer"))
+    role = "Limitador / Maximizador: protege contra clipping digital y eleva el volumen percibido con seguridad.";
+  else if (s.includes("para_equalizer") || s.includes("pareq") || s.includes("zameq"))
+    role = "Ecualizador Paramétrico quirúrgico: ajusta frecuencia, ganancia y Q con curvas analógicas/digitales.";
+  else if (s.includes("graphic_equalizer") || s.includes("geq"))
+    role = "Ecualizador Gráfico multibanda: esculpe el balance tonal general por bandas fijas.";
+  else if (s.includes("gate") || s.includes("expander"))
+    role = "Puerta de Ruido / Expansor: atenúa ruido de fondo entre frases y mejora la limpieza dinámica.";
+  else if (s.includes("tube") || s.includes("valve") || s.includes("saturat") || s.includes("exciter") || s.includes("warm"))
+    role = "Saturador / Excitador Armónico: añade calidez de válvulas o cinta y brillo armónico musical.";
+  else if (s.includes("reverb") || s.includes("dragonfly") || s.includes("room_builder"))
+    role = "Reverberación Acústica: recrea el espacio y la cola ambiental de salas de estudio o auditorios.";
+  else if (s.includes("impulse") || s.includes("convolver"))
+    role = "Convolución FIR: aplica respuestas al impulso (IR) de recintos, pantallas o hardware clásico.";
+  else if (s.includes("crossover"))
+    role = "Divisor de Frecuencias (Crossover): separa bandas de graves, medios y agudos con filtros de fase controlada.";
+  else if (s.includes("phase") || s.includes("delay") || s.includes("latency"))
+    role = "Alineación de Fase / Retardo: corrige desfases temporales entre canales o vías acústicas.";
+  else if (s.includes("spectrum") || s.includes("analyzer") || s.includes("oscilloscope") || s.includes("meter") || s.includes("loudness") || s.includes("ab_tester"))
+    role = "Analizador / Medidor de Estudio: inspecciona espectro, fase, LUFS o realiza comparativas A/B sin alterar el audio.";
+  else if (s.includes("flanger") || s.includes("chorus") || s.includes("phaser") || s.includes("slap"))
+    role = "Modulación / Efecto Temporal: aporta amplitud, movimiento estéreo o eco corto creativo.";
+
+  const suite = s.includes("lsp") ? "LSP Studio" : s.includes("zam") ? "ZamAudio" : s.includes("dragonfly") ? "Dragonfly" : "LV2 ARM64";
+  return `[${suite} · ${ch}] ${role}`;
+}
+
+function showLv2Info(uri) {
+  const box = document.getElementById("lv2-plugin-desc");
+  if (!box) return;
+  const p = allLv2Plugins.find(x => x.uri === uri);
+  if (!p) return;
+  box.innerHTML = `<strong style="color:#38bdf8;">${p.name}:</strong> ${describeLv2Plugin(p.name, p.uri)}`;
+}
+
 function renderLv2Options(list) {
   const sel = document.getElementById("lv2-plugin-select");
   if (!sel) return;
   sel.innerHTML = list.length
-    ? list.map(p => `<option value="${p.uri}">${p.name}</option>`).join("")
+    ? list.map(p => {
+        const desc = describeLv2Plugin(p.name, p.uri).replace(/"/g, "&quot;");
+        return `<option value="${p.uri}" title="${desc}" onmouseover="showLv2Info(this.value)">${p.name}</option>`;
+      }).join("")
     : `<option value="">Sin coincidencias para ese filtro</option>`;
+  sel.onchange = () => showLv2Info(sel.value);
+  if (list.length) showLv2Info(list[0].uri);
 }
 function filterLv2Catalog() {
   const q = (document.getElementById("lv2-search-input")?.value || "").toLowerCase().trim();
