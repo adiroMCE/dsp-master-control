@@ -460,18 +460,40 @@
           <h2 style="color:#38bdf8;margin:0;">Apariencia y Diseño Visual (Skins)</h2>
           <span style="font-size:0.78rem;color:var(--muted);">Cambia la estética estructural de toda la interfaz (guardado automáticamente en tu navegador).</span>
         </div>
-        </div>
-      <div class="card" style="border-left:4px solid #38bdf8;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <h2 style="color:#38bdf8;margin:0;">Apariencia y Diseño Visual (Skins)</h2>
-          <span style="font-size:0.78rem;color:var(--muted);">Cambia la estética estructural de toda la interfaz (guardado automáticamente en tu navegador).</span>
-        </div>
         <select id="skinSelector" onchange="applySkin(this.value)" style="padding:7px 12px;font-size:0.82rem;">
           <option value="lab">Lab Digital (Moderno)</option>
           <option value="rack">Rack Estudio 19" (Chasis Metálico 3D)</option>
           <option value="vintage">Consola Vintage Analógica (Madera + Agujas)</option>
           <option value="glass">Glass Bauhaus (Minimal Translúcido)</option>
         </select>
+      </div>
+      <div class="card" style="border-left:4px solid #ec4899;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h2 style="color:#ec4899;margin:0;">Biblioteca de Curvas PEQ por Driver y Canal (Multivía)</h2>
+            <span style="font-size:0.78rem;color:var(--muted);">Importa filtros de REW (.txt), gestiona tus curvas de drivers y asigna la EQ predeterminada por canal.</span>
+          </div>
+          <button class="s-btn on" style="width:auto;padding:6px 14px;" onclick="applyAllDefaultPeqs()">Aplicar Predeterminados en Todos los Canales</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;">
+          <div style="background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;border:1px solid #1e293b;">
+            <div style="font-size:0.76rem;font-weight:700;color:#38bdf8;margin-bottom:6px;">1. IMPORTAR CURVA DESDE REW (ParametricEQ.txt)</div>
+            <div style="display:flex;gap:6px;margin-bottom:6px;">
+              <input type="text" id="rew-imp-name" placeholder="Nombre del driver/curva (ej. Tweeter AMT L)" style="flex:1;background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:5px 8px;font-size:0.76rem;">
+              <input type="file" id="rew-imp-file" accept=".txt" onchange="readRewTxtFile(this)" style="font-size:0.72rem;color:#94a3b8;max-width:155px;">
+            </div>
+            <textarea id="rew-imp-text" rows="3" placeholder="Pega aquí las líneas de REW (Filter 1: ON PK Fc 120 Hz Gain -3.5 dB Q 4.2)..." style="width:100%;box-sizing:border-box;background:#0b101b;color:#4ade80;border:1px solid #334155;border-radius:4px;padding:6px;font-family:monospace;font-size:0.72rem;"></textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+              <span id="rew-imp-msg" style="font-size:0.74rem;color:#4ade80;"></span>
+              <button class="s-btn" style="width:auto;padding:5px 12px;" onclick="importRewCurve()">+ Guardar Curva REW</button>
+            </div>
+          </div>
+          <div style="background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;border:1px solid #1e293b;">
+            <div style="font-size:0.76rem;font-weight:700;color:#f59e0b;margin-bottom:6px;">2. CURVA PREDETERMINADA POR CANAL (OUT 1 – OUT 6)</div>
+            <div id="peq-defaults-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"></div>
+            <div id="peq-custom-list" style="margin-top:8px;max-height:78px;overflow-y:auto;font-size:0.73rem;"></div>
+          </div>
+        </div>
       </div>
 <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -623,6 +645,7 @@
       <div style="display:flex;gap:10px;">
         <select id="peqPresetSelect" style="background:var(--card);color:var(--accent);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:0.76rem;max-width:240px;"><option value="">-- Curvas AutoEq / Altavoces --</option></select>
         <button class="tab-btn" onclick="applyPeqPreset()">Cargar Curva</button>
+        <button class="tab-btn" onclick="saveCurrentPeqToLibrary()">Guardar Curva</button>
         <button class="tab-btn" onclick="addPeqBand()">+ Banda</button>
         <button class="tab-btn" onclick="setPeqFlat()" title="Poner todas las bandas a 0 dB (Plano)">Flat</button>
         <button class="tab-btn active" onclick="savePeq()">Aplicar en CamillaDSP</button>
