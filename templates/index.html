@@ -96,7 +96,7 @@
   </div>
   <div style="display:flex;align-items:center;gap:16px;">
     <div class="telemetry" id="telemetry" style="white-space:nowrap;font-size:0.74rem;flex-shrink:0;">DSP: --</div>
-    <select id="skinSelector" onchange="applySkin(this.value)" title="Diseño Visual / Skin"><option value="lab">Skin: Lab Digital</option><option value="rack">Skin: Rack 19"</option><option value="vintage">Skin: Consola Vintage</option><option value="glass">Skin: Glass Bauhaus</option></select><button class="tab-btn" id="globalHelpBtn" style="background:var(--accent);color:#0b101b;font-weight:900;padding:7px 12px !important;" onclick="openActiveTabHelp()">? AYUDA</button>
+    <button class="tab-btn" id="globalHelpBtn" style="background:var(--accent);color:#0b101b;font-weight:900;padding:7px 12px !important;" onclick="openActiveTabHelp()">? AYUDA</button>
   </div>
 </header>
 
@@ -454,6 +454,18 @@
         </div>
         <div id="camilla-params-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;"></div>
         <pre id="camilla-yaml-box" style="display:none;margin-top:10px;background:#060a12;color:#4ade80;border:1px solid #1e293b;border-radius:8px;padding:10px;font-size:0.74rem;max-height:260px;overflow:auto;white-space:pre;"></pre>
+      </div>
+      <div class="card" style="border-left:4px solid #38bdf8;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h2 style="color:#38bdf8;margin:0;">Apariencia y Diseño Visual (Skins)</h2>
+          <span style="font-size:0.78rem;color:var(--muted);">Cambia la estética estructural de toda la interfaz (guardado automáticamente en tu navegador).</span>
+        </div>
+        <select id="skinSelector" onchange="applySkin(this.value)" style="padding:7px 12px;font-size:0.82rem;">
+          <option value="lab">Lab Digital (Moderno)</option>
+          <option value="rack">Rack Estudio 19" (Chasis Metálico 3D)</option>
+          <option value="vintage">Consola Vintage Analógica (Madera + Agujas)</option>
+          <option value="glass">Glass Bauhaus (Minimal Translúcido)</option>
+        </select>
       </div>
 <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
