@@ -768,6 +768,7 @@ async function updateAll() {
         document.getElementById("track-credits").innerText = d.media.credits;
         const img = document.getElementById("album-img");
         if (d.media.image_url) { img.src = d.media.image_url; img.style.display = "block"; }
+        fetchAlbumReview(d.media.artist || "", d.media.album || "", d.media.title || "");
       }
     }
     const rs = await fetch("/api/strips"), ds = await rs.json();
@@ -2288,3 +2289,24 @@ async function saveFirSlotsCfg() {
 }
 
 document.addEventListener("DOMContentLoaded", () => { loadFirSlotsUi(); });
+
+
+let lastReviewKey = "";
+async function fetchAlbumReview(artist, album, title) {
+  const key = (artist + "|" + album).toLowerCase().trim();
+  if (!key || key === "|" || key === lastReviewKey || artist.includes("Esperando")) return;
+  lastReviewKey = key;
+  const txtEl = document.getElementById("album-review-text");
+  const srcEl = document.getElementById("album-review-src");
+  const titEl = document.getElementById("album-review-title");
+  if (txtEl) txtEl.innerText = "Buscando reseña y datos editoriales del álbum...";
+  try {
+    const q = `artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}&title=${encodeURIComponent(title)}`;
+    const r = await fetch("/api/media/review?" + q), d = await r.json();
+    if (d.ok && txtEl) {
+      if (titEl) titEl.innerText = (d.headline || album || "RESEÑA DEL ÁLBUM").toUpperCase();
+      if (srcEl) srcEl.innerText = d.source || "Editorial";
+      txtEl.innerText = d.review || "";
+    }
+  } catch (e) {}
+}

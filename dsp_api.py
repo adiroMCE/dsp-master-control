@@ -857,3 +857,59 @@ def api_fx_rack_matrix():
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
+
+
+_REVIEW_CACHE = {}
+
+@dsp_bp.route("/api/media/review", methods=["GET"])
+def api_media_review():
+    import urllib.request, urllib.parse, json
+    artist = (request.args.get("artist") or "").strip()
+    album = (request.args.get("album") or "").strip()
+    title = (request.args.get("title") or "").strip()
+    if not artist and not album:
+        return jsonify({"ok": False, "review": ""})
+
+    cache_key = f"{artist.lower()}|{album.lower()}"
+    if cache_key in _REVIEW_CACHE:
+        return jsonify({"ok": True, **_REVIEW_CACHE[cache_key]})
+
+    headers = {"User-Agent": "DSPMasterControl/1.0 (HiFi Audio Client)"}
+
+    def wiki_search_summary(lang, query):
+        try:
+            q = urllib.parse.quote(query)
+            url = f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=1"
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            hits = data.get("query", {}).get("search", [])
+            if not hits:
+                return None
+            page_title = urllib.parse.quote(hits[0]["title"].replace(" ", "_"))
+            sum_url = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{page_title}"
+            req2 = urllib.request.Request(sum_url, headers=headers)
+            with urllib.request.urlopen(req2, timeout=3.5) as resp2:
+                sdata = json.loads(resp2.read().decode("utf-8"))
+            extract = (sdata.get("extract") or "").strip()
+            if len(extract) > 60:
+                return {"source": f"Wikipedia ({lang.upper()})", "headline": sdata.get("title", album), "review": extract}
+        except Exception:
+            return None
+        return None
+
+    res = None
+    if album:
+        res = wiki_search_summary("es", f"{album} {artist} álbum") or wiki_search_summary("en", f"{album} {artist} album")
+    if not res and artist:
+        res = wiki_search_summary("es", f"{artist} música") or wiki_search_summary("en", f"{artist} musician")
+
+    if not res:
+        res = {
+            "source": "Ficha Local",
+            "headline": f"{album or title} — {artist}",
+            "review": f"Reproducción en flujo PCM bit-perfect a través de CamillaDSP (64-bit float @ 96 kHz). Sin reseña editorial externa disponible para esta edición."
+        }
+
+    _REVIEW_CACHE[cache_key] = res
+    return jsonify({"ok": True, **res})

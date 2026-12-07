@@ -28,6 +28,19 @@
         </div>
         <p id="track-credits" style="color:var(--muted);margin-top:12px;font-size:0.88rem;line-height:1.4;background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;">Conectando con Roon...</p>
       </div>
+      <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;">
+        <div style="background:rgba(15,23,42,0.75);border:1px solid #1e293b;border-radius:8px;padding:8px 10px;font-size:0.75rem;">
+          <div style="color:#38bdf8;font-weight:700;letter-spacing:0.5px;margin-bottom:3px;">CADENA DE SEÑAL BIT-PERFECT</div>
+          <div id="signal-path-info" style="color:#cbd5e1;font-family:monospace;font-size:0.72rem;">Roon / HQPlayer ➔ Loopback 96kHz ➔ CamillaDSP 64-bit ➔ DAC8x</div>
+        </div>
+        <div style="background:rgba(0,0,0,0.28);border:1px solid #1e293b;border-radius:8px;padding:10px;flex:1;overflow-y:auto;max-height:175px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span id="album-review-title" style="color:#f59e0b;font-weight:700;font-size:0.76rem;">RESEÑA Y CONTEXTO DEL ÁLBUM</span>
+            <span id="album-review-src" style="color:var(--muted);font-size:0.68rem;">Editorial</span>
+          </div>
+          <p id="album-review-text" style="color:#cbd5e1;font-size:0.8rem;line-height:1.45;margin:0;">Cuando inicies la reproducción en Roon, aquí aparecerá automáticamente la crítica, historia y contexto de grabación del disco.</p>
+        </div>
+      </div>
     </div>
     <div class="card" style="align-items:center;justify-content:space-between;">
       <div style="width:100%;">
