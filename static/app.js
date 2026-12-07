@@ -59,7 +59,7 @@ async function openPeq(ch) {
   peqBands = (d.ok && d.bands.length)
     ? d.bands.map(b => ({type: b.type || "Peaking", freq: Number(b.freq) || 100, gain: Number(b.gain) || 0, q: Number(b.q) || 1.41, enabled: b.enabled !== false}))
     : [{type:"Peaking", freq:120, gain:0, q:1.41, enabled:true}];
-  bindPeqCanvasEvents(); renderPeq();
+  bindPeqCanvasEvents(); renderPeq(); loadPeqPresetsUi();
 }
 function closePeq() { document.getElementById("peqModal").classList.remove("open"); }
 function addPeqBand() {
@@ -2379,3 +2379,34 @@ function applySkin(skin) {
   if (s && s.value !== skin) s.value = skin;
 }
 document.addEventListener("DOMContentLoaded", () => { applySkin(localStorage.getItem("dsp_skin") || "lab"); });
+
+
+let peqPresetsCache = [];
+async function loadPeqPresetsUi() {
+  const sel = document.getElementById("peqPresetSelect");
+  if (!sel || peqPresetsCache.length) return;
+  try {
+    const r = await fetch("/api/peq/presets"), d = await r.json();
+    if (d.ok && d.presets) {
+      peqPresetsCache = d.presets;
+      sel.innerHTML = `<option value="">-- Curvas AutoEq / Altavoces --</option>` +
+        peqPresetsCache.map(p => `<option value="${p.id}">[${p.cat}] ${p.name}</option>`).join("");
+    }
+  } catch (e) {}
+}
+
+function applyPeqPreset() {
+  const sel = document.getElementById("peqPresetSelect");
+  if (!sel || !sel.value) return;
+  const p = peqPresetsCache.find(x => x.id === sel.value);
+  if (!p || !p.bands) return;
+  peqBands = p.bands.map(b => ({
+    type: b.type || "Peaking",
+    freq: Number(b.freq) || 100,
+    gain: Number(b.gain) || 0,
+    q: Number(b.q) || 1.41,
+    enabled: true
+  }));
+  selectedPeqIdx = 0;
+  renderPeq();
+}

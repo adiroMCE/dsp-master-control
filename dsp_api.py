@@ -984,3 +984,71 @@ def api_camilla_pipeline_inspector():
         "total_filters": len(filters), "yaml_text": yaml.safe_dump(cfg, sort_keys=False)
     }
     return jsonify({"ok": True, "channels": channels_data, "params": params})
+
+CURATED_EQ_PROFILES = [
+    {"id": "hd800s", "cat": "Auricular", "name": "Sennheiser HD 800 S (Harman AutoEq)", "bands": [
+        {"type": "Lowshelf", "freq": 105.0, "gain": 5.5, "q": 0.71},
+        {"type": "Peaking", "freq": 215.0, "gain": -2.1, "q": 1.4},
+        {"type": "Peaking", "freq": 1850.0, "gain": 2.4, "q": 1.6},
+        {"type": "Peaking", "freq": 5450.0, "gain": -5.8, "q": 4.2},
+        {"type": "Highshelf", "freq": 10000.0, "gain": -2.0, "q": 0.71}
+    ]},
+    {"id": "hd650", "cat": "Auricular", "name": "Sennheiser HD 650 / HD 6XX (Harman)", "bands": [
+        {"type": "Lowshelf", "freq": 105.0, "gain": 5.8, "q": 0.71},
+        {"type": "Peaking", "freq": 240.0, "gain": -1.8, "q": 1.2},
+        {"type": "Peaking", "freq": 3400.0, "gain": 1.9, "q": 2.1},
+        {"type": "Highshelf", "freq": 10000.0, "gain": 1.5, "q": 0.71}
+    ]},
+    {"id": "clear_mg", "cat": "Auricular", "name": "Focal Clear Mg (AutoEq)", "bands": [
+        {"type": "Lowshelf", "freq": 95.0, "gain": 3.5, "q": 0.71},
+        {"type": "Peaking", "freq": 1350.0, "gain": -2.6, "q": 2.3},
+        {"type": "Peaking", "freq": 4100.0, "gain": 3.2, "q": 2.8},
+        {"type": "Peaking", "freq": 6200.0, "gain": -3.4, "q": 4.5}
+    ]},
+    {"id": "arya", "cat": "Auricular", "name": "HiFiMAN Arya Stealth (AutoEq)", "bands": [
+        {"type": "Lowshelf", "freq": 105.0, "gain": 4.8, "q": 0.71},
+        {"type": "Peaking", "freq": 1750.0, "gain": 3.1, "q": 1.9},
+        {"type": "Peaking", "freq": 4300.0, "gain": -2.8, "q": 3.5},
+        {"type": "Peaking", "freq": 8200.0, "gain": -3.5, "q": 4.8}
+    ]},
+    {"id": "lcdx", "cat": "Auricular", "name": "Audeze LCD-X 2021 (AutoEq)", "bands": [
+        {"type": "Lowshelf", "freq": 105.0, "gain": 4.5, "q": 0.71},
+        {"type": "Peaking", "freq": 1650.0, "gain": 2.8, "q": 1.8},
+        {"type": "Peaking", "freq": 3800.0, "gain": 4.6, "q": 2.1},
+        {"type": "Peaking", "freq": 5800.0, "gain": -2.9, "q": 4.0}
+    ]}
+]
+
+CURATED_EQ_PROFILES = [
+    {"id": "hd800s", "cat": "Auricular", "name": "Sennheiser HD 800 S (Harman AutoEq)", "bands": [
+        {"type": "Lowshelf", "freq": 105.0, "gain": 5.5, "q": 0.71},
+        {"type": "Peaking", "freq": 215.0, "gain": -2.1, "q": 1.4},
+        {"type": "Peaking", "freq": 1850.0, "gain": 2.4, "q": 1.6},
+        {"type": "Peaking", "freq": 5450.0, "gain": -5.8, "q": 4.2},
+        {"type": "Highshelf", "freq": 10000.0, "gain": -2.0, "q": 0.71}
+    ]},
+    {"id": "hd650", "cat": "Auricular", "name": "Sennheiser HD 650 / HD 6XX (Harman)", "bands": [
+        {"type": "Lowshelf", "freq": 105.0, "gain": 5.8, "q": 0.71},
+        {"type": "Peaking", "freq": 240.0, "gain": -1.8, "q": 1.2},
+        {"type": "Peaking", "freq": 3400.0, "gain": 1.9, "q": 2.1},
+        {"type": "Highshelf", "freq": 10000.0, "gain": 1.5, "q": 0.71}
+    ]},
+    {"id": "clear_mg", "cat": "Auricular", "name": "Focal Clear Mg (AutoEq)", "bands": [
+        {"type": "Lowshelf", "freq": 95.0, "gain": 3.5, "q": 0.71},
+        {"type": "Peaking", "freq": 1350.0, "gain": -2.6, "q": 2.3},
+        {"type": "Peaking", "freq": 4100.0, "gain": 3.2, "q": 2.8},
+        {"type": "Peaking", "freq": 6200.0, "gain": -3.4, "q": 4.5}
+    ]},
+    {"id": "arya", "cat": "Auricular", "name": "HiFiMAN Arya Stealth (AutoEq)", "bands": [
+        {"type": "Lowshelf", "freq": 105.0, "gain": 4.8, "q": 0.71},
+        {"type": "Peaking", "freq": 1750.0, "gain": 3.1, "q": 1.9},
+        {"type": "Peaking", "freq": 4300.0, "gain": -2.8, "q": 3.5},
+        {"type": "Peaking", "freq": 8200.0, "gain": -3.5, "q": 4.8}
+    ]},
+    {"id": "lcdx", "cat": "Auricular", "name": "Audeze LCD-X 2021 (AutoEq)", "bands": [
+        {"type": "Lowshelf", "freq": 105.0, "gain": 4.5, "q": 0.71},
+        {"type": "Peaking", "freq": 1650.0, "gain": 2.8, "q": 1.8},
+        {"type": "Peaking", "freq": 3800.0, "gain": 4.6, "q": 2.1},
+        {"type": "Peaking", "freq": 5800.0, "gain": -2.9, "q": 4.0}
+    ]}
+]
