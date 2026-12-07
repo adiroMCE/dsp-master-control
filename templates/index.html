@@ -13,10 +13,88 @@
   #telemetry, #themeBtn { white-space: nowrap !important; flex-shrink: 0 !important; }
 </style>
 <style id="custom-skins-css">
-  body.skin-mcintosh { --bg:#020403; --panel:#070d0a; --card:#0a140f; --border:#14532d; --text:#ecfdf5; --muted:#6ee7b7; --accent:#00e676; }
-  body.skin-braun { --bg:#141416; --panel:#1c1c1f; --card:#222226; --border:#3f3f46; --text:#f4f4f5; --muted:#a1a1aa; --accent:#f97316; }
-  body.skin-daylight { --bg:#e2e8f0; --panel:#f8fafc; --card:#ffffff; --border:#cbd5e1; --text:#0f172a; --muted:#475569; --accent:#0284c7; }
-  #skinSelector { background:var(--card); color:var(--accent); border:1px solid var(--border); border-radius:6px; padding:5px 7px; font-size:0.74rem; font-weight:700; cursor:pointer; flex-shrink:0; }
+  /* 1. RACK ESTUDIO 19" (Chasis Metalico 3D, Tornillos y Botones LED) */
+  body.skin-rack {
+    --bg: #121417; --panel: #1b1e23; --card: #22262c; --border: #3a404a;
+    --text: #e5e7eb; --muted: #9ca3af; --accent: #22c55e;
+    font-family: "Consolas", "Liberation Mono", monospace !important;
+    background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px);
+  }
+  body.skin-rack .card {
+    background: linear-gradient(180deg, #2a2f37 0%, #1c2026 100%) !important;
+    border: 2px solid #454c59 !important;
+    border-radius: 4px !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 6px 14px rgba(0,0,0,0.65) !important;
+    position: relative;
+  }
+  body.skin-rack .card::before, body.skin-rack .card::after {
+    content: "+"; position: absolute; top: 4px; width: 11px; height: 11px; line-height: 10px;
+    text-align: center; font-size: 9px; color: #6b7280; background: #111317;
+    border: 1px solid #4b5563; border-radius: 50%;
+  }
+  body.skin-rack .card::before { left: 6px; }
+  body.skin-rack .card::after { right: 6px; }
+  body.skin-rack h2 { padding-left: 14px; border-bottom: 1px solid #374151; padding-bottom: 5px; letter-spacing: 1.5px; }
+  body.skin-rack button, body.skin-rack .s-btn, body.skin-rack .focusable {
+    border-radius: 3px !important;
+    background: linear-gradient(180deg, #374151 0%, #1f2937 100%) !important;
+    border: 1px solid #6b7280 !important;
+    box-shadow: 0 2px 0 #090b0e, inset 0 1px 0 rgba(255,255,255,0.15) !important;
+    text-transform: uppercase; font-weight: 700;
+  }
+  body.skin-rack button.on, body.skin-rack button.active, body.skin-rack .s-btn.on {
+    background: linear-gradient(180deg, #16a34a 0%, #14532d 100%) !important;
+    border-color: #4ade80 !important; color: #fff !important;
+    box-shadow: 0 0 10px rgba(34,197,94,0.45) !important;
+  }
+
+  /* 2. CONSOLA VINTAGE ANALOGICA (Madera Nogal + Panel Champan + Agujas) */
+  body.skin-vintage {
+    --bg: #2b1d12; --panel: #3b2718; --card: #e8dec8; --border: #8c6d46;
+    --text: #1f1912; --muted: #5c4d3c; --accent: #b45309;
+    font-family: "Georgia", "Times New Roman", serif !important;
+    border-left: 14px solid #4a2c18; border-right: 14px solid #4a2c18;
+  }
+  body.skin-vintage .card {
+    background: linear-gradient(180deg, #f3ebd9 0%, #dfd2b5 100%) !important;
+    border: 2px solid #9c7c54 !important; border-radius: 8px !important;
+    box-shadow: inset 0 1px 0 #fff, 0 4px 12px rgba(0,0,0,0.45) !important;
+    color: #1f1912 !important;
+  }
+  body.skin-vintage h2, body.skin-vintage h3 { color: #78350f !important; font-variant: small-caps; letter-spacing: 1px; }
+  body.skin-vintage button, body.skin-vintage .s-btn, body.skin-vintage .focusable {
+    background: linear-gradient(180deg, #d6c5a3 0%, #bfa87e 100%) !important;
+    color: #1f1912 !important; border: 1px solid #785a32 !important; border-radius: 14px !important;
+    box-shadow: 0 2px 3px rgba(0,0,0,0.25) !important;
+  }
+  body.skin-vintage button.on, body.skin-vintage button.active, body.skin-vintage .s-btn.on {
+    background: #b45309 !important; color: #fffbeb !important; border-color: #78350f !important;
+  }
+
+  /* 3. MINIMAL AUDIOPHILE (Glassmorphism / Bauhaus Ultra Limpio) */
+  body.skin-glass {
+    --bg: #090b10; --panel: rgba(20,25,38,0.65); --card: rgba(24,31,48,0.55); --border: rgba(255,255,255,0.09);
+    --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8;
+    background: radial-gradient(circle at 15% 15%, #172554 0%, #090b10 55%, #020617 100%) !important;
+  }
+  body.skin-glass .card {
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-radius: 20px !important; border: 1px solid rgba(255,255,255,0.1) !important;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45) !important;
+  }
+  body.skin-glass button, body.skin-glass .s-btn, body.skin-glass .focusable {
+    border-radius: 999px !important; border: 1px solid rgba(255,255,255,0.12) !important;
+    background: rgba(255,255,255,0.05) !important;
+  }
+  body.skin-glass button.on, body.skin-glass button.active, body.skin-glass .s-btn.on {
+    background: #38bdf8 !important; color: #082f49 !important; font-weight: 700;
+  }
+
+  #skinSelector {
+    background: var(--card); color: var(--accent); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; font-size: 0.74rem; font-weight: 700;
+    cursor: pointer; flex-shrink: 0;
+  }
 </style>
 </head>
 <body>

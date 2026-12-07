@@ -2363,8 +2363,17 @@ async function loadCamillaInspector() {
 document.addEventListener("DOMContentLoaded", () => { loadCamillaInspector(); });
 
 function applySkin(skin) {
-  document.body.classList.remove("skin-mcintosh", "skin-braun", "skin-daylight");
-  if (skin && skin !== "lab") document.body.classList.add("skin-" + skin);
+  document.body.classList.remove("retro", "skin-rack", "skin-vintage", "skin-glass", "skin-mcintosh", "skin-braun", "skin-daylight");
+  if (skin === "vintage") {
+    document.body.classList.add("retro", "skin-vintage");
+    if (typeof startAnalogVuAnimation === "function") startAnalogVuAnimation();
+  } else {
+    if (typeof vuAnimationFrame !== "undefined" && vuAnimationFrame !== null) {
+      cancelAnimationFrame(vuAnimationFrame);
+      vuAnimationFrame = null;
+    }
+    if (skin && skin !== "lab") document.body.classList.add("skin-" + skin);
+  }
   localStorage.setItem("dsp_skin", skin || "lab");
   const s = document.getElementById("skinSelector");
   if (s && s.value !== skin) s.value = skin;
