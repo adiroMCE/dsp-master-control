@@ -2434,7 +2434,7 @@ async function refreshPeqLibrary() {
     }
     const defGrid = document.getElementById("peq-defaults-grid");
     if (defGrid) {
-      const chs =;
+      const chs = [0, 1, 2, 3, 4, 5];
       defGrid.innerHTML = chs.map((chIdx, i) => {
         const curId = (d.defaults || {})[String(chIdx)] || "";
         const opts = `<option value="">-- Sin predeterminada --</option>` +
