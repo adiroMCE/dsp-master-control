@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <title>DSP Master Control - 3 Vias</title>
 <link rel="stylesheet" href="/static/style.css">
+
+<style>
+  header, .nav-bar, .top-bar { flex-wrap: nowrap !important; gap: 6px !important; }
+  .tabs, .nav-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; flex: 1; min-width: 0; }
+  .tabs::-webkit-scrollbar, .nav-tabs::-webkit-scrollbar { display: none; }
+  .tab-btn { white-space: nowrap; flex-shrink: 0; padding: 6px 9px !important; font-size: 0.74rem !important; }
+  #telemetry, #themeBtn { white-space: nowrap !important; flex-shrink: 0 !important; }
+</style>
 </head>
 <body>
 <header>
@@ -13,7 +21,7 @@
     <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">4. ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">5. CROSSOVER</button><button class="tab-btn" onclick="openTab('roomeq', this); drawRoomEqChart(); refreshUsbMics();">6. ROOM EQ</button><button class="tab-btn" onclick="openTab('monpro', this); initMonProTab();">7. MONITOR PRO</button><button class="tab-btn" onclick="openTab('dynpro', this); loadDynamics(); setTimeout(() => { if(typeof drawDynamicsCharts==='function') drawDynamicsCharts(); }, 60);">8. DINAMICA PRO</button><button class="tab-btn" onclick="openTab('config', this); renderDriverLimits(); renderFullManualInConfig('roomeq');">9. CONFIG</button>
   </div>
   <div style="display:flex;align-items:center;gap:16px;">
-    <div class="telemetry" id="telemetry">DSP: --</div>
+    <div class="telemetry" id="telemetry" style="white-space:nowrap;font-size:0.74rem;flex-shrink:0;">DSP: --</div>
     <button class="tab-btn" id="themeBtn" onclick="toggleTheme()">Modo Retro</button><button class="tab-btn" id="globalHelpBtn" style="background:var(--accent);color:#0b101b;font-weight:900;padding:7px 12px !important;" onclick="openActiveTabHelp()">? AYUDA</button>
   </div>
 </header>
