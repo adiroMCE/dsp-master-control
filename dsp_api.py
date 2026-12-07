@@ -421,12 +421,51 @@ def channel_peq(ch):
     return jsonify({"ok": True})
 
 
-FIR_PROFILES = {
-    "lineal": "01_Ref_Lineal.wav",
-    "harman": "02_Curva_Harman.wav",
-    "cine": "03_Modo_Cine.wav",
-    "valvulas": "04_Valvulas_ON.wav",
-}
+DEFAULT_FIR_SLOTS = [
+    {"id": "lineal",   "label": "Ref. Lineal",   "filename": "01_Ref_Lineal.wav"},
+    {"id": "harman",   "label": "Curva Harman",  "filename": "02_Curva_Harman.wav"},
+    {"id": "cine",     "label": "Modo Cine",     "filename": "03_Modo_Cine.wav"},
+    {"id": "valvulas", "label": "Valvulas ON",   "filename": "04_Valvulas_ON.wav"},
+    {"id": "slot5",    "label": "Sala Neutra",   "filename": "05_Sala_Neutra.wav"},
+    {"id": "slot6",    "label": "Nocturno",      "filename": "06_Nocturno.wav"},
+    {"id": "slot7",    "label": "Vocal / Jazz",  "filename": "07_Vocal_Jazz.wav"},
+    {"id": "slot8",    "label": "Directo / Ref", "filename": "08_Directo_Ref.wav"},
+]
+
+def load_fir_slots():
+    import json
+    cfg_p = Path("/home/diro/camilladsp/webapp/fir_profiles_config.json")
+    if cfg_p.exists():
+        try:
+            data = json.loads(cfg_p.read_text(encoding="utf-8"))
+            if isinstance(data, list) and len(data) >= 4:
+                return data
+        except Exception:
+            pass
+    return [dict(x) for x in DEFAULT_FIR_SLOTS]
+
+def get_fir_profiles_map():
+    return {s["id"]: s["filename"] for s in load_fir_slots() if s.get("filename")}
+
+@dsp_bp.route("/api/fir/profiles_cfg", methods=["GET", "POST"])
+def api_fir_profiles_cfg():
+    import json, glob
+    cfg_p = Path("/home/diro/camilladsp/webapp/fir_profiles_config.json")
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        slots = data.get("slots", [])
+        if isinstance(slots, list) and slots:
+            cfg_p.write_text(json.dumps(slots, indent=2, ensure_ascii=False), encoding="utf-8")
+            return jsonify({"ok": True, "slots": slots})
+        return jsonify({"ok": False, "error": "Lista de perfiles invalida"})
+
+    wavs = set()
+    for d in ["/home/diro/camilladsp/coeffs", "/home/diro/camilladsp/fir", "/home/diro/camilladsp/configs"]:
+        for w in glob.glob(f"{d}/*.wav"):
+            wavs.add(os.path.basename(w))
+    for s in DEFAULT_FIR_SLOTS:
+        wavs.add(s["filename"])
+    return jsonify({"ok": True, "slots": load_fir_slots(), "wavs": sorted(wavs)})
 
 @dsp_bp.route("/api/fir/profile", methods=("GET", "POST"))
 def fir_profile():
@@ -441,7 +480,7 @@ def fir_profile():
             if request.method == "GET":
                 f0 = filters.get("fir_ch0", {}).get("parameters", {}).get("filename", "")
                 fname = os.path.basename(str(f0).replace("\\", "/")) if f0 else ""
-                active_prof = next((k for k, v in FIR_PROFILES.items() if v == fname and fir_channel_active(cfg, 0)), "")
+                active_prof = next((k for k, v in get_fir_profiles_map().items() if v == fname and fir_channel_active(cfg, 0)), "")
                 return jsonify({"ok": True, "profile": active_prof, "filename": fname}), 200
 
             data = request.get_json(silent=True) or {}
@@ -461,10 +500,10 @@ def fir_profile():
                 c.config.set_active(cfg)
                 return jsonify({"ok": True, "profile": "", "filename": ""}), 200
 
-            if prof not in FIR_PROFILES:
+            if prof not in get_fir_profiles_map():
                 return jsonify({"ok": False, "error": "Perfil FIR desconocido"}), 200
 
-            target_file = FIR_PROFILES[prof]
+            target_file = get_fir_profiles_map()[prof]
             full_path = os.path.join(COEFFS_DIR, target_file)
             if not os.path.isfile(full_path):
                 return jsonify({"ok": False, "error": f"Falta archivo {target_file}"}), 200

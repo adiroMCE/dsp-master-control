@@ -2241,3 +2241,50 @@ async function saveRoutingMatrix() {
     if (msg) msg.innerText = "Error aplicando matriz";
   }
 }
+
+let firSlotsCache = [];
+async function loadFirSlotsUi() {
+  try {
+    const r = await fetch("/api/fir/profiles_cfg"), d = await r.json();
+    if (!d.ok) return;
+    firSlotsCache = d.slots || [];
+    const grid = document.getElementById("fir-profiles-grid");
+    if (grid) {
+      grid.innerHTML = firSlotsCache.map(s =>
+        `<button class="focusable fir-prof-btn" id="prof-${s.id}" style="padding:7px 8px;font-size:0.78rem;" onclick="setFirProfile('${s.id}')" title="${s.filename}">${s.label}</button>`
+      ).join("");
+    }
+    const ed = document.getElementById("fir-slots-editor");
+    if (ed) {
+      const wavs = d.wavs || [];
+      ed.innerHTML = firSlotsCache.map((s, idx) => {
+        const opts = wavs.map(w => `<option value="${w}" ${w === s.filename ? "selected" : ""}>${w}</option>`).join("");
+        return `<div style="display:grid;grid-template-columns:110px 1fr;gap:6px;background:rgba(0,0,0,0.28);padding:7px;border-radius:6px;border:1px solid #1e293b;">
+          <input type="text" id="fir-lbl-${idx}" value="${s.label}" placeholder="Nombre botón" style="background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px 6px;font-size:0.76rem;">
+          <select id="fir-wav-${idx}" style="background:#0b101b;color:#38bdf8;border:1px solid #334155;border-radius:4px;padding:4px 6px;font-size:0.74rem;">${opts}</select>
+        </div>`;
+      }).join("");
+    }
+    if (typeof syncFirProfileState === "function") syncFirProfileState();
+  } catch (e) {}
+}
+
+async function saveFirSlotsCfg() {
+  const msg = document.getElementById("fir-slots-msg");
+  const updated = firSlotsCache.map((s, idx) => ({
+    id: s.id,
+    label: (document.getElementById("fir-lbl-" + idx)?.value || s.label).trim(),
+    filename: document.getElementById("fir-wav-" + idx)?.value || s.filename
+  }));
+  const r = await fetch("/api/fir/profiles_cfg", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({slots: updated})
+  }), d = await r.json();
+  if (d.ok) {
+    if (msg) msg.innerText = "✓ Perfiles FIR guardados y actualizados en Escucha";
+    loadFirSlotsUi();
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => { loadFirSlotsUi(); });
