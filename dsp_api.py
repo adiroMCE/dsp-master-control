@@ -1052,3 +1052,10 @@ CURATED_EQ_PROFILES = [
         {"type": "Peaking", "freq": 5800.0, "gain": -2.9, "q": 4.0}
     ]}
 ]
+
+
+@dsp_bp.route("/api/peq/presets", methods=["GET"])
+def api_peq_presets():
+    q = (request.args.get("q") or "").lower().strip()
+    items = [p for p in CURATED_EQ_PROFILES if not q or q in p["name"].lower() or q in p["cat"].lower()]
+    return jsonify({"ok": True, "presets": items})
