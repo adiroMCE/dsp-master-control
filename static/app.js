@@ -2361,3 +2361,12 @@ async function loadCamillaInspector() {
   } catch (e) {}
 }
 document.addEventListener("DOMContentLoaded", () => { loadCamillaInspector(); });
+
+function applySkin(skin) {
+  document.body.classList.remove("skin-mcintosh", "skin-braun", "skin-daylight");
+  if (skin && skin !== "lab") document.body.classList.add("skin-" + skin);
+  localStorage.setItem("dsp_skin", skin || "lab");
+  const s = document.getElementById("skinSelector");
+  if (s && s.value !== skin) s.value = skin;
+}
+document.addEventListener("DOMContentLoaded", () => { applySkin(localStorage.getItem("dsp_skin") || "lab"); });
