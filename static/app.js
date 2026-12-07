@@ -2410,3 +2410,11 @@ function applyPeqPreset() {
   selectedPeqIdx = 0;
   renderPeq();
 }
+
+function setPeqFlat() {
+  peqBands = [{type: "Peaking", freq: 1000, gain: 0.0, q: 1.41, enabled: true}];
+  selectedPeqIdx = 0;
+  const sel = document.getElementById("peqPresetSelect");
+  if (sel) sel.value = "";
+  renderPeq();
+}

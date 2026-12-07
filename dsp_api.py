@@ -1059,3 +1059,30 @@ def api_peq_presets():
     q = (request.args.get("q") or "").lower().strip()
     items = [p for p in CURATED_EQ_PROFILES if not q or q in p["name"].lower() or q in p["cat"].lower()]
     return jsonify({"ok": True, "presets": items})
+
+CURATED_EQ_PROFILES.extend([
+    {"id": "ls50meta", "cat": "Altavoz", "name": "KEF LS50 Meta (Spinorama Anecoica)", "bands": [
+        {"type": "Lowshelf", "freq": 85.0, "gain": 3.2, "q": 0.71},
+        {"type": "Peaking", "freq": 780.0, "gain": -1.4, "q": 2.4},
+        {"type": "Peaking", "freq": 2350.0, "gain": -1.8, "q": 2.8},
+        {"type": "Highshelf", "freq": 9500.0, "gain": -1.2, "q": 0.8}
+    ]},
+    {"id": "genelec8030", "cat": "Altavoz", "name": "Genelec 8030C (Spinorama Estudio)", "bands": [
+        {"type": "Peaking", "freq": 165.0, "gain": -1.5, "q": 2.2},
+        {"type": "Peaking", "freq": 1150.0, "gain": -1.1, "q": 3.0},
+        {"type": "Highshelf", "freq": 11000.0, "gain": -0.9, "q": 0.71}
+    ]},
+    {"id": "bw805d4", "cat": "Altavoz", "name": "B&W 805 D4 (Correccion Brillo Agudos)", "bands": [
+        {"type": "Lowshelf", "freq": 90.0, "gain": 2.5, "q": 0.71},
+        {"type": "Peaking", "freq": 2100.0, "gain": 1.6, "q": 2.1},
+        {"type": "Highshelf", "freq": 7500.0, "gain": -3.2, "q": 0.75}
+    ]},
+    {"id": "kh120", "cat": "Altavoz", "name": "Neumann KH 120 II (Monitor Referencia)", "bands": [
+        {"type": "Peaking", "freq": 140.0, "gain": -1.2, "q": 2.5},
+        {"type": "Highshelf", "freq": 10000.0, "gain": -0.6, "q": 0.71}
+    ]},
+    {"id": "harman_target", "cat": "Curva Objetivo", "name": "Curva Objetivo Harman Sala (+4dB Bass)", "bands": [
+        {"type": "Lowshelf", "freq": 110.0, "gain": 4.0, "q": 0.71},
+        {"type": "Highshelf", "freq": 6000.0, "gain": -1.5, "q": 0.71}
+    ]}
+])
