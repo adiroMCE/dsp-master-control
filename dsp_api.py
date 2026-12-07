@@ -913,3 +913,74 @@ def api_media_review():
 
     _REVIEW_CACHE[cache_key] = res
     return jsonify({"ok": True, **res})
+
+@dsp_bp.route("/api/camilla/pipeline_inspector", methods=["GET"])
+def api_camilla_pipeline_inspector():
+    import yaml, glob
+    c = None
+    try:
+        c = get_cdsp()
+        cfg = c.config.active() or {}
+        state = str(c.general.state())
+        try: rate = c.rate.capture()
+        except Exception: rate = cfg.get("devices", {}).get("samplerate", 96000)
+        try:
+            buf_lvl = c.status.buffer_level()
+            rate_adj = round(float(c.status.rate_adjust()), 5)
+            clipped = c.status.clipped_samples()
+        except Exception:
+            buf_lvl, rate_adj, clipped = 0, 1.0, 0
+        c.disconnect()
+    except Exception:
+        yfiles = sorted(glob.glob("/home/diro/camilladsp/configs/*.yml"))
+        cfg = yaml.safe_load(Path(yfiles[0]).read_text(encoding="utf-8")) if yfiles else {}
+        state, rate, buf_lvl, rate_adj, clipped = "CONFIG_FILE", cfg.get("devices", {}).get("samplerate", 96000), 0, 1.0, 0
+
+    devs = cfg.get("devices", {})
+    cap, pb = devs.get("capture", {}), devs.get("playback", {})
+    n_out, n_in = int(pb.get("channels", 6)), int(cap.get("channels", 2))
+    filters, mixers, pipeline = cfg.get("filters", {}), cfg.get("mixers", {}), cfg.get("pipeline", [])
+
+    channels_data = [{"ch": ch, "blocks": [{"kind": "input", "title": "INPUT", "lines": [f"Ch {ch % max(1, n_in)}", str(cap.get("device", "Loopback")), str(cap.get("format", "S32LE"))]}]} for ch in range(n_out)]
+
+    for step in pipeline:
+        stype = step.get("type", "")
+        if stype == "Mixer":
+            mname = step.get("name", "")
+            mapping = mixers.get(mname, {}).get("mapping", [])
+            for ch in range(n_out):
+                m_entry = next((m for m in mapping if m.get("dest") == ch), None)
+                srcs = [f"In:{s.get('channel')} ({s.get('gain', 0)}dB)" for s in m_entry.get("sources", [])] if m_entry else []
+                channels_data[ch]["blocks"].append({"kind": "mixer", "title": "MIXER", "lines": [mname] + (srcs or [f"In {ch % max(1, n_in)} -> Out {ch}"])})
+        elif stype == "Filter":
+            for ch in step.get("channels", []):
+                if ch >= n_out: continue
+                for fname in step.get("names", []):
+                    fdef = filters.get(fname, {})
+                    ftype, p = fdef.get("type", "Filter"), fdef.get("parameters", {})
+                    kind, lines = "filter", [ftype]
+                    if ftype == "Conv":
+                        kind, lines = "fir", ["FIR Conv", os.path.basename(str(p.get("filename", "")))]
+                    elif ftype == "BiquadCombo":
+                        kind, lines = "xover", [str(p.get("type", "Xover")), f"{p.get('freq', '')} Hz", f"Orden {p.get('order', '')}"]
+                    elif ftype == "Biquad":
+                        kind = "addin" if fname.startswith("fx_") else "filter"
+                        lines = [str(p.get("type", "Biquad"))] + ([f"{p['freq']} Hz"] if "freq" in p else []) + ([f"{p['gain']} dB"] if "gain" in p else [])
+                    elif ftype == "Delay":
+                        kind, lines = "delay", [f"{p.get('delay', 0)} {p.get('unit', 'ms')}"]
+                    elif ftype == "Gain":
+                        kind, lines = "gain", [f"{p.get('gain', 0)} dB"]
+                    channels_data[ch]["blocks"].append({"kind": kind, "title": fname, "lines": lines})
+
+    for ch in range(n_out):
+        channels_data[ch]["blocks"].append({"kind": "output", "title": "OUTPUT", "lines": [f"DAC Ch {ch+1}", str(pb.get("device", "DAC8x")), str(pb.get("format", "S32LE"))]})
+
+    params = {
+        "state": state, "samplerate": devs.get("samplerate", 96000), "capture_rate": rate,
+        "chunksize": devs.get("chunksize", 1024), "queuelimit": devs.get("queuelimit", 4),
+        "capture_dev": cap.get("device", ""), "capture_fmt": f"{cap.get('channels', 2)}ch / {cap.get('format', 'S32LE')}",
+        "playback_dev": pb.get("device", ""), "playback_fmt": f"{pb.get('channels', 6)}ch / {pb.get('format', 'S32LE')}",
+        "buffer_level": buf_lvl, "rate_adjust": rate_adj, "clipped_samples": clipped,
+        "total_filters": len(filters), "yaml_text": yaml.safe_dump(cfg, sort_keys=False)
+    }
+    return jsonify({"ok": True, "channels": channels_data, "params": params})
