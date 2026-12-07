@@ -1057,7 +1057,8 @@ CURATED_EQ_PROFILES = [
 @dsp_bp.route("/api/peq/presets", methods=["GET"])
 def api_peq_presets():
     q = (request.args.get("q") or "").lower().strip()
-    items = [p for p in CURATED_EQ_PROFILES if not q or q in p["name"].lower() or q in p["cat"].lower()]
+    all_profiles = CURATED_EQ_PROFILES + load_custom_peq_data()["profiles"]
+    items = [p for p in all_profiles if not q or q in p["name"].lower() or q in p["cat"].lower()]
     return jsonify({"ok": True, "presets": items})
 
 CURATED_EQ_PROFILES.extend([
@@ -1086,3 +1087,74 @@ CURATED_EQ_PROFILES.extend([
         {"type": "Highshelf", "freq": 6000.0, "gain": -1.5, "q": 0.71}
     ]}
 ])
+
+
+def load_custom_peq_data():
+    import json
+    p = Path("/home/diro/camilladsp/webapp/custom_peq_library.json")
+    if p.exists():
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                d.setdefault("profiles", [])
+                d.setdefault("defaults", {})
+                return d
+        except Exception:
+            pass
+    return {"profiles": [], "defaults": {}}
+
+def save_custom_peq_data(d):
+    import json
+    p = Path("/home/diro/camilladsp/webapp/custom_peq_library.json")
+    p.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
+
+@dsp_bp.route("/api/peq/library", methods=["GET", "POST"])
+def api_peq_library():
+    import re, time
+    d = load_custom_peq_data()
+    if request.method == "GET":
+        all_p = CURATED_EQ_PROFILES + d["profiles"]
+        return jsonify({"ok": True, "profiles": all_p, "custom": d["profiles"], "defaults": d["defaults"]})
+
+    body = request.get_json(silent=True) or {}
+    action = body.get("action", "")
+
+    if action == "save_profile":
+        name = (body.get("name") or "").strip()
+        cat = (body.get("cat") or "Mi Driver").strip()
+        bands = body.get("bands", [])
+        if not name or not bands:
+            return jsonify({"ok": False, "error": "Nombre o bandas vacías"})
+        pid = "usr_" + str(int(time.time()))
+        d["profiles"].append({"id": pid, "cat": cat, "name": name, "bands": bands})
+        save_custom_peq_data(d)
+        return jsonify({"ok": True, "id": pid})
+
+    if action == "import_rew":
+        name = (body.get("name") or "").strip()
+        raw = body.get("rew_text") or ""
+        bands = []
+        for line in raw.splitlines():
+            m = re.search(r'Filter\s+\d+:\s*ON\s+(PK|LS|HS|LP|HP)\s+Fc\s+([\d.]+)\s*Hz\s+Gain\s+([-\d.]+)\s*dB\s+Q\s+([\d.]+)', line, re.I)
+            if m:
+                tmap = {"PK": "Peaking", "LS": "Lowshelf", "HS": "Highshelf", "LP": "Lowpass", "HP": "Highpass"}
+                bands.append({"type": tmap.get(m.group(1).upper(), "Peaking"), "freq": float(m.group(2)), "gain": float(m.group(3)), "q": float(m.group(4))})
+        if not name or not bands:
+            return jsonify({"ok": False, "error": "No se detectaron filtros válidos de REW (Filter X: ON PK Fc ... Gain ... Q ...)"})
+        pid = "rew_" + str(int(time.time()))
+        d["profiles"].append({"id": pid, "cat": "REW Import", "name": name, "bands": bands})
+        save_custom_peq_data(d)
+        return jsonify({"ok": True, "count": len(bands)})
+
+    if action == "delete_profile":
+        pid = body.get("id", "")
+        d["profiles"] = [x for x in d["profiles"] if x.get("id") != pid]
+        save_custom_peq_data(d)
+        return jsonify({"ok": True})
+
+    if action == "save_defaults":
+        d["defaults"] = body.get("defaults", {})
+        save_custom_peq_data(d)
+        return jsonify({"ok": True})
+
+    return jsonify({"ok": False, "error": "Acción no válida"})

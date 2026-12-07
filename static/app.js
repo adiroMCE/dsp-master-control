@@ -2418,3 +2418,122 @@ function setPeqFlat() {
   if (sel) sel.value = "";
   renderPeq();
 }
+
+let peqLibraryState = {profiles: [], custom: [], defaults: {}};
+
+async function refreshPeqLibrary() {
+  try {
+    const r = await fetch("/api/peq/library"), d = await r.json();
+    if (!d.ok) return;
+    peqLibraryState = d;
+    peqPresetsCache = d.profiles || [];
+    const sel = document.getElementById("peqPresetSelect");
+    if (sel) {
+      sel.innerHTML = `<option value="">-- Curvas AutoEq / Mis Drivers --</option>` +
+        peqPresetsCache.map(p => `<option value="${p.id}">[${p.cat}] ${p.name}</option>`).join("");
+    }
+    const defGrid = document.getElementById("peq-defaults-grid");
+    if (defGrid) {
+      const chs =;
+      defGrid.innerHTML = chs.map((chIdx, i) => {
+        const curId = (d.defaults || {})[String(chIdx)] || "";
+        const opts = `<option value="">-- Sin predeterminada --</option>` +
+          peqPresetsCache.map(p => `<option value="${p.id}" ${p.id === curId ? "selected" : ""}>[${p.cat}] ${p.name}</option>`).join("");
+        return `<div style="display:flex;flex-direction:column;gap:2px;">
+          <span style="font-size:0.7rem;color:#94a3b8;">${stripNames[i] || ("OUT " + (i+1))}</span>
+          <select onchange="saveChannelDefaultPeq(${chIdx}, this.value)" style="background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 5px;font-size:0.72rem;">${opts}</select>
+        </div>`;
+      }).join("");
+    }
+    const clist = document.getElementById("peq-custom-list");
+    if (clist) {
+      clist.innerHTML = (d.custom || []).length
+        ? d.custom.map(c => `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #1e293b;">
+            <span style="color:#cbd5e1;">[${c.cat}] ${c.name} (${c.bands.length} bandas)</span>
+            <button onclick="deleteCustomPeq('${c.id}')" style="background:#7f1d1d;color:#fecaca;border:none;border-radius:4px;padding:2px 6px;cursor:pointer;font-size:0.68rem;">Borrar</button>
+          </div>`).join("")
+        : `<span style="color:#64748b;">Aún no has guardado curvas personalizadas de drivers.</span>`;
+    }
+  } catch (e) {}
+}
+
+async function saveCurrentPeqToLibrary() {
+  if (!peqBands || !peqBands.length) return;
+  const name = prompt("Nombre para guardar esta curva de driver / canal (ej. Tweeter AMT L - Ref):");
+  if (!name) return;
+  const r = await fetch("/api/peq/library", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "save_profile", cat: "Mi Driver", name, bands: peqBands})
+  }), d = await r.json();
+  if (d.ok) {
+    peqPresetsCache = [];
+    await refreshPeqLibrary();
+    alert("Curva guardada en tu biblioteca personal.");
+  }
+}
+
+function readRewTxtFile(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  if (!document.getElementById("rew-imp-name").value) {
+    document.getElementById("rew-imp-name").value = f.name.replace(/\.txt$/i, "");
+  }
+  const rd = new FileReader();
+  rd.onload = e => { document.getElementById("rew-imp-text").value = e.target.result || ""; };
+  rd.readAsText(f);
+}
+
+async function importRewCurve() {
+  const name = document.getElementById("rew-imp-name")?.value || "";
+  const rew_text = document.getElementById("rew-imp-text")?.value || "";
+  const msg = document.getElementById("rew-imp-msg");
+  const r = await fetch("/api/peq/library", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "import_rew", name, rew_text})
+  }), d = await r.json();
+  if (msg) msg.innerText = d.ok ? `Importadas ${d.count} bandas desde REW` : (d.error || "Error");
+  if (d.ok) { peqPresetsCache = []; refreshPeqLibrary(); }
+}
+
+async function deleteCustomPeq(id) {
+  await fetch("/api/peq/library", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "delete_profile", id})
+  });
+  peqPresetsCache = [];
+  refreshPeqLibrary();
+}
+
+async function saveChannelDefaultPeq(chIdx, profId) {
+  const defs = Object.assign({}, peqLibraryState.defaults || {});
+  defs[String(chIdx)] = profId;
+  peqLibraryState.defaults = defs;
+  await fetch("/api/peq/library", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "save_defaults", defaults: defs})
+  });
+}
+
+async function applyAllDefaultPeqs() {
+  const defs = peqLibraryState.defaults || {};
+  const msg = document.getElementById("rew-imp-msg");
+  if (msg) msg.innerText = "Aplicando curvas predeterminadas por canal...";
+  for (const [chStr, profId] of Object.entries(defs)) {
+    if (!profId) continue;
+    const p = peqPresetsCache.find(x => x.id === profId);
+    if (!p) continue;
+    await fetch("/api/peq/" + chStr, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({bands: p.bands})
+    });
+  }
+  if (msg) msg.innerText = "Curvas predeterminadas aplicadas en CamillaDSP";
+  if (typeof loadCamillaInspector === "function") loadCamillaInspector();
+}
+
+document.addEventListener("DOMContentLoaded", () => { refreshPeqLibrary(); });

@@ -59,3 +59,10 @@
 1. Conectar el **Okto DAC8 Pro** por USB a la Raspberry Pi y seleccionar **Pure USB / USB** en el panel frontal del DAC.
 2. Verificar en **9. CONFIG** o mediante `aplay -l` el identificador ALSA (`hw:DAC8PRO,0`).
 3. Confirmar en **2. CROSSOVER 3 VIAS** que los filtros paso alto de los tweeters (`Ch 1–2`) y paso banda de los medios (`Ch 3–4`) están activos antes de subir el volumen maestro desde `-40 dB`.
+
+---
+
+## Capítulo 7. Auditoría Visual del Pipeline, Skins y Biblioteca PEQ por Driver (Solapas 3 y 9)
+* **Pipeline Visual por Canal (Solapa 9. CONFIG):** Representación gráfica en serie (`INPUT ➔ MIXER ➔ Crossover ➔ PEQ ➔ FIR ➔ Add-ins DAW ➔ OUTPUT`) para cada canal físico del Okto DAC8 Pro (`Channel 0` a `Channel 5/7`), junto con el inspector en vivo de búferes ALSA, *rate adjust*, muestras saturadas (*clipped*) y exportación YAML.
+* **Biblioteca de Curvas PEQ por Driver y Canal (Multivía):**
+  * Permite guardar curvas personalizadas directamente desde el **Ecualizador Paramétrico** (`Guardar Curva`), importar ficheros `ParametricEQ.txt` exportados desde **REW (Room EQ Wizard)** y asignar una curva predeterminada independiente para cada vía física (`OUT 1 GR L` a `OUT 6 AG R`), ideal para calibrar transductores individuales en sistemas activos multiamplificados.
