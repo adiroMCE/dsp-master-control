@@ -356,7 +356,32 @@
   </section>
 
   <section id="tab-config" class="tab-content" style="overflow-y:auto;max-height:calc(100vh - 64px);padding-bottom:28px;">
-            <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:8px;">
+                  <div class="card" style="border-left:4px solid #10b981;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h2 style="color:#10b981;margin:0;">🔀 Pipeline Visual por Canal (Flujo Activo CamillaDSP)</h2>
+            <span style="font-size:0.78rem;color:var(--muted);">Diagrama en tiempo real por cada salida (FIR, Crossover, EQ, Add-ins DAW, Ganancia y Retardo).</span>
+          </div>
+          <button class="s-btn on" style="width:auto;padding:6px 14px;" onclick="loadCamillaInspector()">↻ Actualizar Pipeline</button>
+        </div>
+        <div id="camilla-pipeline-board" style="display:flex;flex-direction:column;gap:8px;overflow-x:auto;padding-bottom:6px;"></div>
+      </div>
+
+      <div class="card" style="border-left:4px solid #c084fc;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h2 style="color:#c084fc;margin:0;">⚙️ Parámetros Internos y Telemetría de CamillaDSP</h2>
+            <span style="font-size:0.78rem;color:var(--muted);">Estado del motor de 64-bit float, reloj, búferes ALSA y configuración YAML activa.</span>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="s-btn" style="width:auto;padding:6px 12px;" onclick="toggleYamlInspector()">📄 Ver / Ocultar YAML</button>
+            <button class="s-btn on" style="width:auto;padding:6px 12px;" onclick="loadCamillaInspector()">↻ Refrescar</button>
+          </div>
+        </div>
+        <div id="camilla-params-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;"></div>
+        <pre id="camilla-yaml-box" style="display:none;margin-top:10px;background:#060a12;color:#4ade80;border:1px solid #1e293b;border-radius:8px;padding:10px;font-size:0.74rem;max-height:260px;overflow:auto;white-space:pre;"></pre>
+      </div>
+<div class="card" style="border-left:4px solid #f59e0b;margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <div><h2 style="color:#f59e0b;margin:0;">🎛️ Configurar Botones de Perfiles FIR (1. Escucha)</h2><span style="font-size:0.78rem;color:var(--muted);">Personaliza nombre y archivo (.wav) de las 8 ranuras FIR.</span></div>
           <button class="s-btn on" style="width:auto;padding:6px 14px;" onclick="saveFirSlotsCfg()">✓ Guardar Perfiles FIR</button>

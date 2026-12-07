@@ -2310,3 +2310,54 @@ async function fetchAlbumReview(artist, album, title) {
     }
   } catch (e) {}
 }
+
+const PIPE_COLORS = {
+  input: "#0284c7", mixer: "#6366f1", xover: "#f59e0b", fir: "#10b981",
+  filter: "#0ea5e9", addin: "#ec4899", delay: "#8b5cf6", gain: "#64748b", output: "#14b8a6"
+};
+
+function toggleYamlInspector() {
+  const b = document.getElementById("camilla-yaml-box");
+  if (b) b.style.display = b.style.display === "none" ? "block" : "none";
+}
+
+async function loadCamillaInspector() {
+  const board = document.getElementById("camilla-pipeline-board");
+  const pgrid = document.getElementById("camilla-params-grid");
+  const ybox = document.getElementById("camilla-yaml-box");
+  if (!board && !pgrid) return;
+  try {
+    const r = await fetch("/api/camilla/pipeline_inspector"), d = await r.json();
+    if (!d.ok) return;
+    if (board) {
+      board.innerHTML = (d.channels || []).map(chObj => {
+        const blocksHtml = (chObj.blocks || []).map(b => {
+          const col = PIPE_COLORS[b.kind] || "#334155";
+          const lns = (b.lines || []).map(x => `<div style="font-size:0.68rem;color:#cbd5e1;white-space:nowrap;">${x}</div>`).join("");
+          return `<div style="min-width:105px;background:#0b1120;border:1px solid ${col};border-top:3px solid ${col};border-radius:6px;padding:6px 8px;flex-shrink:0;">
+            <div style="font-size:0.72rem;font-weight:700;color:#f8fafc;margin-bottom:3px;white-space:nowrap;">${b.title}</div>${lns}</div>`;
+        }).join(`<div style="color:#475569;font-weight:bold;align-self:center;">➔</div>`);
+        return `<div style="display:flex;align-items:stretch;gap:6px;background:rgba(0,0,0,0.28);padding:6px;border-radius:8px;border:1px solid #1e293b;">
+          <div style="writing-mode:vertical-rl;transform:rotate(180deg);background:#0f172a;color:#38bdf8;font-weight:700;font-size:0.72rem;padding:6px 4px;border-radius:5px;text-align:center;border:1px solid #1e293b;">Channel ${chObj.ch}</div>
+          <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;">${blocksHtml}</div></div>`;
+      }).join("");
+    }
+    if (pgrid && d.params) {
+      const p = d.params;
+      const items = [
+        ["Estado Motor", p.state], ["Frecuencia Maestra", `${p.samplerate} Hz`],
+        ["Reloj Captura", `${p.capture_rate} Hz`], ["Chunksize / Queue", `${p.chunksize} / ${p.queuelimit}`],
+        ["Captura ALSA", `${p.capture_dev} (${p.capture_fmt})`], ["Salida DAC", `${p.playback_dev} (${p.playback_fmt})`],
+        ["Nivel Búfer", `${p.buffer_level}`], ["Rate Adjust", `${p.rate_adjust}`],
+        ["Clipped Samples", `${p.clipped_samples}`], ["Filtros Definidos", `${p.total_filters}`]
+      ];
+      pgrid.innerHTML = items.map(([k, v]) =>
+        `<div style="background:rgba(0,0,0,0.28);border:1px solid #1e293b;border-radius:6px;padding:7px 9px;">
+          <div style="font-size:0.68rem;color:#94a3b8;text-transform:uppercase;">${k}</div>
+          <div style="font-size:0.82rem;color:#38bdf8;font-weight:700;font-family:monospace;margin-top:2px;">${v}</div></div>`
+      ).join("");
+      if (ybox) ybox.textContent = p.yaml_text || "";
+    }
+  } catch (e) {}
+}
+document.addEventListener("DOMContentLoaded", () => { loadCamillaInspector(); });
