@@ -746,7 +746,7 @@ async function updateAll() {
       document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
-      d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) b.style.height = Math.max(4, Math.min(100, ((db + 60) / 60) * 100)) + "%"; });
+      d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) { const sDb = (typeof applyVuSens === "function") ? applyVuSens(db) : db; b.style.height = (db <= -65 ? 0 : Math.max(0, Math.min(100, ((sDb + 60) / 60) * 100))) + "%"; } });
       drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms); if(typeof drawStudioRta==='function') drawStudioRta(d.pb_rms); if (Array.isArray(d.pb_rms) && monProSource === 'dsp') {
     const lE = d.pb_rms.length >= 2 ? Math.max(0.02, (Math.max(d.pb_rms[0], d.pb_rms[1]) + 60) / 60) : 0.02;
     const mE = d.pb_rms.length >= 4 ? Math.max(0.02, (Math.max(d.pb_rms[2], d.pb_rms[3]) + 60) / 60) : 0.02;
@@ -813,7 +813,7 @@ async function fastTelemetryTick() {
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       for (let i = 0; i < stripNames.length; i++) {
         const el = document.getElementById("m" + i);
-        if (el && d.pb_rms[i] !== undefined) el.style.height = Math.max(0, Math.min(100, ((d.pb_rms[i] + 60) / 60) * 100)) + "%";
+        if (el && d.pb_rms[i] !== undefined) { const rawDb = d.pb_rms[i]; const sDb = (typeof applyVuSens === "function") ? applyVuSens(rawDb) : rawDb; el.style.height = (rawDb <= -65 ? 0 : Math.max(0, Math.min(100, ((sDb + 60) / 60) * 100))) + "%"; }
       }
       drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms);
       if (typeof drawStudioRta === 'function') drawStudioRta(d.pb_rms); if (typeof drawXoverRta === 'function') drawXoverRta(d.pb_rms);
