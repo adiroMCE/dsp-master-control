@@ -347,8 +347,8 @@
       
   </section>
 
-  <section id="tab-config" class="tab-content">
-            <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:14px;">
+  <section id="tab-config" class="tab-content" style="overflow-y:auto;max-height:calc(100vh - 64px);padding-bottom:28px;">
+            <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <div><h2 style="color:#f59e0b;margin:0;">🎛️ Configurar Botones de Perfiles FIR (1. Escucha)</h2><span style="font-size:0.78rem;color:var(--muted);">Personaliza nombre y archivo (.wav) de las 8 ranuras FIR.</span></div>
           <button class="s-btn on" style="width:auto;padding:6px 14px;" onclick="saveFirSlotsCfg()">✓ Guardar Perfiles FIR</button>
@@ -356,7 +356,7 @@
         <div id="fir-slots-editor" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:8px;"></div>
         <div id="fir-slots-msg" style="margin-top:8px;font-size:0.76rem;color:#4ade80;"></div>
       </div>
-<div class="card" style="border-left:4px solid #38bdf8;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+<div class="card" style="border-left:4px solid #38bdf8;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div><h2 style="color:#38bdf8;margin:0;">📖 Manual Técnico de Ingeniería Acústica y DSP</h2><span style="font-size:0.78rem;color:var(--muted);">Documentación completa: Loopback 96 kHz, Dinámica Pro, Add-ins DAW (0 ms latencia) y guía Okto DAC8 Pro</span></div>
         <div style="display:flex;gap:8px;">
           <a href="/api/manual_tecnico" target="_blank" class="s-btn" style="width:auto;padding:6px 14px;text-decoration:none;background:#0284c7;color:#fff;">Abrir en Navegador</a>
