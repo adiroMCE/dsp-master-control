@@ -66,3 +66,22 @@
 * **Pipeline Visual por Canal (Solapa 9. CONFIG):** Representación gráfica en serie (`INPUT ➔ MIXER ➔ Crossover ➔ PEQ ➔ FIR ➔ Add-ins DAW ➔ OUTPUT`) para cada canal físico del Okto DAC8 Pro (`Channel 0` a `Channel 5/7`), junto con el inspector en vivo de búferes ALSA, *rate adjust*, muestras saturadas (*clipped*) y exportación YAML.
 * **Biblioteca de Curvas PEQ por Driver y Canal (Multivía):**
   * Permite guardar curvas personalizadas directamente desde el **Ecualizador Paramétrico** (`Guardar Curva`), importar ficheros `ParametricEQ.txt` exportados desde **REW (Room EQ Wizard)** y asignar una curva predeterminada independiente para cada vía física (`OUT 1 GR L` a `OUT 6 AG R`), ideal para calibrar transductores individuales en sistemas activos multiamplificados.
+
+
+---
+
+## Capítulo 8. Visor Multifunción, Ruta de Señal Roon, Pantalla HDMI y Migración a Raspberry Pi 5
+* **Visor Central de 3 Modos (Solapa 1. ESCUCHA):**
+  1. **Goniómetro Estéreo + RTA:** Osciloscopio vectorial X/Y de fase y analizador de espectro en tiempo real.
+  2. **Altavoces Personalizados + Vúmetros LED:** Muestra las imágenes reales de tus cajas acústicas izquierda y derecha (configurables desde *9. CONFIG*) flanqueadas por columnas de 20 LEDs verticales en tiempo real.
+  3. **Portada + Contraportada HD con Lupa:** Descarga automáticamente la portada frontal y la contraportada (o fotografía oficial del artista) desde *MusicBrainz Cover Art Archive / Deezer*, permitiendo ampliar cualquiera de ellas a pantalla completa (`1x / 2.2x / 3.5x`) para leer créditos y notas del libreto, además de enlaces directos a *Wikipedia*, *Discogs*, *AllMusic* y *MusicBrainz*.
+* **Ruta de Señal (`Signal Path`) y Protección `Auto-Headroom`:**
+  * CamillaDSP procesa internamente en **coma flotante de 64 bits (`float64`)** sin pérdida de resolución matemática.
+  * Al pulsar la insignia **`★ 64-BIT FLOAT • SIN PÉRDIDA`**, se despliega el diagrama vertical estilo Roon con cada etapa activa.
+  * El interruptor **`Auto-Headroom`** monitoriza el pico máximo de cada pista (`dBFS`) y atenúa suavemente el volumen maestro (`-1.5 dB`) si detecta riesgo de *clipping* (`> -0.5 dBFS`).
+* **Calibración UMIK-1 y Topología Sincronizada (`2V / 3V / 4V`):**
+  * En *9. CONFIG* (y en *6. ROOM EQ*) puedes cargar el fichero `.txt` / `.cal` oficial de tu micrófono **UMIK-1**.
+  * Cambiar entre **2 Vías (4ch)**, **3 Vías (6ch)** y **4 Vías (8ch)** actualiza automáticamente la telemetría superior (`2V/3V/4V`), los canales de *Alineación Temporal*, la *Matriz de Ruteo de Dinámica Pro*, los *Predeterminados PEQ por Canal* y el *Pipeline Visual*.
+* **Pantalla Informativa HDMI (`/display`) y Hardware Raspberry Pi 5 + HiFiBerry Studio DAC8x:**
+  * La ruta **`http://<IP>:5000/display`** ofrece una interfaz pasiva de 3 columnas (Carátula + Reseña con auto-scroll, Altavoces + LEDs + Ruta de Señal, y Volumen + Reloj + Vúmetros por vía) diseñada para salidas HDMI en modo kiosko.
+  * El script **`install_pi5_studio_dac8x.sh`** automatiza la instalación en una **Raspberry Pi 5** con tarjeta **HiFiBerry Studio DAC8x (salida balanceada DB25 estándar Tascam)** y **HQPlayer NAA**.
