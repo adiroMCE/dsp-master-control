@@ -2677,3 +2677,39 @@ async function updateSignalPathBadge(d) {
   const firShort = firTxt.includes(".wav") ? `FIR (${firTxt.replace(".wav","")})` : "Fase IIR";
   info.innerText = `Loopback ${khz}kHz ➔ Float64 ➔ Xover ${ways}V ➔ ${firShort} ➔ Headroom ${maxOut > -55 ? maxOut.toFixed(1)+"dB" : "OK"}`;
 }
+
+
+async function openSignalPathModal() {
+  const mod = document.getElementById("signalPathModal");
+  const tree = document.getElementById("sp-vertical-tree");
+  if (!mod || !tree) return;
+  mod.classList.add("open");
+  tree.innerHTML = `<div style="color:#94a3b8;font-size:0.82rem;">Analizando etapas activas en CamillaDSP...</div>`;
+  try {
+    const r = await fetch("/api/camilla/pipeline_inspector"), d = await r.json();
+    const p = (d && d.params) ? d.params : {};
+    const khz = ((p.samplerate || 96000) / 1000).toFixed(1);
+    const ways = typeof activeWaysCount !== "undefined" ? activeWaysCount : 3;
+    const firMsg = document.getElementById("fir-prof-msg")?.innerText || "";
+    const hasFir = firMsg.includes(".wav");
+    const firName = hasFir ? firMsg.replace("Activo: ", "") : "Bypass (Fase mínima IIR)";
+    const totalFlt = p.total_filters || 0;
+
+    const steps = [
+      {star: "#c084fc", title: "Origen Digital", sub: `Roon / HQPlayer NAA ➔ ALSA Loopback (${khz} kHz · 32-bit · 2ch)`},
+      {star: "#c084fc", title: "Conversión de Resolución", sub: "32-bit PCM a 64-bit Float (IEEE-754 Doble Precisión)"},
+      {star: "#38bdf8", title: `Divisor Activo (${ways} Vías)`, sub: `Crossover Linkwitz-Riley · ${ways * 2} canales discretos`},
+      {star: "#38bdf8", title: "Ecualización y Convolución", sub: `${totalFlt} filtros activos · FIR: ${firName}`},
+      {star: "#38bdf8", title: "Control de Volumen Maestro", sub: `${currentVol.toFixed(1)} dB · Clipped samples: ${p.clipped_samples || 0}`},
+      {star: "#c084fc", title: "Conversión de Resolución", sub: "64-bit Float a 32-bit PCM (S32LE)"},
+      {star: "#c084fc", title: "Salida DAC Multicanal", sub: `${p.playback_dev || "HiFiBerry Studio DAC8x"} (${p.playback_fmt || "6ch / S32LE"})`}
+    ];
+
+    tree.innerHTML = `<div style="position:absolute;left:9px;top:8px;bottom:8px;width:2px;background:#334155;"></div>` +
+      steps.map(s => `<div style="position:relative;">
+        <span style="position:absolute;left:-21px;top:4px;width:10px;height:10px;border-radius:50%;background:${s.star};box-shadow:0 0 8px ${s.star};"></span>
+        <div style="font-size:0.86rem;font-weight:700;color:#f8fafc;">${s.title} <span style="color:${s.star};">✦</span></div>
+        <div style="font-size:0.78rem;color:#93c5fd;margin-top:2px;">${s.sub}</div>
+      </div>`).join("");
+  } catch (e) {}
+}
