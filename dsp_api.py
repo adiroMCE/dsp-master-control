@@ -1259,3 +1259,20 @@ def api_media_covers():
     res = {"front": front_url, "back": back_url, "has_back": has_back}
     _COVERS_CACHE[key] = res
     return jsonify({"ok": True, **res})
+
+@dsp_bp.route("/api/ui/speaker_images", methods=["GET", "POST"])
+def api_ui_speaker_images():
+    import base64, time
+    img_dir = Path("/home/diro/camilladsp/webapp/static/img")
+    img_dir.mkdir(parents=True, exist_ok=True)
+    f_l, f_r = img_dir / "speaker_L.png", img_dir / "speaker_R.png"
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        target = f_r if body.get("side") == "R" else f_l
+        b64 = body.get("data_url", "")
+        if "," in b64: b64 = b64.split(",", 1)[1]
+        if not b64: return jsonify({"ok": False, "error": "Imagen vacia"})
+        target.write_bytes(base64.b64decode(b64))
+    ul = f"/static/img/speaker_L.png?v={int(f_l.stat().st_mtime)}" if f_l.exists() else ""
+    ur = f"/static/img/speaker_R.png?v={int(f_r.stat().st_mtime)}" if f_r.exists() else ""
+    return jsonify({"ok": True, "left": ul, "right": ur})
