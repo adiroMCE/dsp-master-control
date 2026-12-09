@@ -1158,3 +1158,42 @@ def api_peq_library():
         return jsonify({"ok": True})
 
     return jsonify({"ok": False, "error": "Acción no válida"})
+
+
+@dsp_bp.route("/api/mic/calibration", methods=["GET", "POST"])
+def api_mic_calibration():
+    cal_path = Path("/home/diro/camilladsp/webapp/umik_cal.txt")
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        if body.get("clear"):
+            if cal_path.exists(): cal_path.unlink()
+            return jsonify({"ok": True, "loaded": False, "points": 0, "preview": ""})
+        raw = (body.get("cal_text") or "").strip()
+        fname = (body.get("filename") or "umik_cal.txt").strip()
+        pts = []
+        for line in raw.splitlines():
+            s = line.strip()
+            if not s or s.startswith("*") or s.startswith("#") or s.startswith('"'):
+                continue
+            parts = s.replace(",", " ").replace(";", " ").split()
+            if len(parts) >= 2:
+                try:
+                    f_hz = float(parts[0])
+                    db_val = float(parts[1])
+                    if 5.0 <= f_hz <= 48000.0:
+                        pts.append((f_hz, db_val))
+                except ValueError:
+                    pass
+        if len(pts) < 5:
+            return jsonify({"ok": False, "error": "Archivo no válido: se necesitan pares Frecuencia(Hz) dB"})
+        header = f"# UMIK Calibracion: {fname} ({len(pts)} puntos)\n"
+        cal_path.write_text(header + raw + "\n", encoding="utf-8")
+        return jsonify({"ok": True, "loaded": True, "filename": fname, "points": len(pts), "min_hz": pts[0][0], "max_hz": pts[-1][0]})
+
+    if cal_path.exists():
+        txt = cal_path.read_text(encoding="utf-8", errors="ignore")
+        lines = [l for l in txt.splitlines() if l.strip() and not l.strip().startswith(("*", "#", '"'))]
+        first_line = txt.splitlines()[0] if txt.splitlines() else ""
+        fname = first_line.replace("# UMIK Calibracion:", "").split("(")[0].strip() or "umik_cal.txt"
+        return jsonify({"ok": True, "loaded": True, "filename": fname, "points": len(lines)})
+    return jsonify({"ok": True, "loaded": False, "filename": "", "points": 0})

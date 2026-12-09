@@ -2537,3 +2537,68 @@ async function applyAllDefaultPeqs() {
 }
 
 document.addEventListener("DOMContentLoaded", () => { refreshPeqLibrary(); });
+
+// --- Calibracion Microfono UMIK-1 ---
+async function loadUmikCalStatus() {
+  try {
+    const r = await fetch("/api/mic/calibration"), d = await r.json();
+    const b = document.getElementById("umik-cal-badge");
+    const rs = document.getElementById("rew-umik-status");
+    const txt = (d.ok && d.loaded) ? `✓ ${d.filename} (${d.points} pts)` : "Sin fichero cargado";
+    if (b) { b.innerText = txt; b.style.color = d.loaded ? "#4ade80" : "#94a3b8"; }
+    if (rs) rs.innerText = (d.ok && d.loaded) ? `Mic Cal: ${d.filename}` : "Mic Cal: Sin archivo";
+  } catch (e) {}
+}
+
+function uploadUmikCalFile(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async e => {
+    const msg = document.getElementById("umik-cal-msg");
+    if (msg) msg.innerText = "Subiendo calibración...";
+    const r = await fetch("/api/mic/calibration", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({filename: f.name, cal_text: e.target.result || ""})
+    }), d = await r.json();
+    if (msg) msg.innerText = d.ok ? `✓ Calibración cargada (${d.min_hz} Hz – ${d.max_hz} Hz)` : (d.error || "Error");
+    loadUmikCalStatus();
+  };
+  rd.readAsText(f);
+}
+
+async function clearUmikCal() {
+  await fetch("/api/mic/calibration", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({clear: true})
+  });
+  const msg = document.getElementById("umik-cal-msg");
+  if (msg) msg.innerText = "Fichero de calibración eliminado.";
+  loadUmikCalStatus();
+}
+
+// --- Sincronizacion total al cambiar numero de vias (2, 3 o 4 vias) ---
+let activeWaysCount = 3;
+const _origApplyTopology = (typeof applyTopologyToUI === "function") ? applyTopologyToUI : null;
+applyTopologyToUI = function(ways) {
+  activeWaysCount = Number(ways) || 3;
+  if (activeWaysCount === 2) {
+    stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (AG L)", "OUT 4 (AG R)"];
+  } else if (activeWaysCount === 4) {
+    stripNames = ["OUT 1 (SUB L)", "OUT 2 (SUB R)", "OUT 3 (GR L)", "OUT 4 (GR R)", "OUT 5 (MD L)", "OUT 6 (MD R)", "OUT 7 (AG L)", "OUT 8 (AG R)"];
+  } else {
+    stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
+  }
+  const sb = document.getElementById("strips-board");
+  if (sb) sb.innerHTML = "";
+  const ab = document.getElementById("align-board");
+  if (ab) ab.innerHTML = "";
+  if (_origApplyTopology) _origApplyTopology(ways);
+  if (typeof renderRoutingMatrix === "function") renderRoutingMatrix();
+  if (typeof refreshPeqLibrary === "function") refreshPeqLibrary();
+  if (typeof loadCamillaInspector === "function") loadCamillaInspector();
+};
+
+document.addEventListener("DOMContentLoaded", () => { loadUmikCalStatus(); });
