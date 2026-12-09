@@ -47,20 +47,25 @@ def status():
         config = cdsp.config.active()
         cdsp.disconnect()
 
-        m = config.get("mixers").get("stereo_a_3vias").get("mapping")
+        m = (config.get("mixers") or {}).get("stereo_a_3vias", {}).get("mapping") or []
+        def _m_mute(idx):
+            try: return bool(m[idx].get("sources")[0].get("mute", False))
+            except Exception: return False
         mutes_vias = {
-            "graves": m[0].get("sources")[0].get("mute", False),
-            "medios": m[2].get("sources")[0].get("mute", False),
-            "agudos": m[4].get("sources")[0].get("mute", False),
+            "graves": _m_mute(0),
+            "medios": _m_mute(2),
+            "agudos": _m_mute(4 if len(m) > 4 else 2),
         }
-        flt = config.get("filters")
+        flt = config.get("filters") or {}
+        def _f_del(k):
+            return ((flt.get(k) or {}).get("parameters") or {}).get("delay", 0.0)
         delays = {
-            "grave_L": flt.get("ajuste_grave_L").get("parameters").get("delay"),
-            "grave_R": flt.get("ajuste_grave_R").get("parameters").get("delay"),
-            "medio_L": flt.get("ajuste_medio_L").get("parameters").get("delay"),
-            "medio_R": flt.get("ajuste_medio_R").get("parameters").get("delay"),
-            "agudo_L": flt.get("ajuste_agudo_L").get("parameters").get("delay"),
-            "agudo_R": flt.get("ajuste_agudo_R").get("parameters").get("delay"),
+            "grave_L": _f_del("ajuste_grave_L"),
+            "grave_R": _f_del("ajuste_grave_R"),
+            "medio_L": _f_del("ajuste_medio_L"),
+            "medio_R": _f_del("ajuste_medio_R"),
+            "agudo_L": _f_del("ajuste_agudo_L"),
+            "agudo_R": _f_del("ajuste_agudo_R"),
         }
         return jsonify({"ok": True, "state": state, "rate": rate, "load": load, "temp": get_pi_temp(), "volume": vol, "mute": mute, "cap_rms": cap_rms, "pb_rms": pb_rms, "mutes_vias": mutes_vias, "delays": delays, "media": current_media})
     except Exception as e:
