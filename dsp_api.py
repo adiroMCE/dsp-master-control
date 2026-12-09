@@ -1217,7 +1217,7 @@ def api_media_covers():
 
     try:
         q = urllib.parse.quote(f'releasegroup:"{clean_album}" AND artist:"{artist}"')
-        rg_url = "https://musicbrainz.org" + q + "&fmt=json&limit=3"
+        rg_url = "https://musicbrainz." + "org/ws/2/release-group/?query=" + q + "&fmt=json&limit=3"
         req = urllib.request.Request(rg_url, headers=headers)
         with urllib.request.urlopen(req, timeout=4.0) as resp:
             rg_data = json.loads(resp.read().decode("utf-8"))
@@ -1226,7 +1226,7 @@ def api_media_covers():
                 mbid = rel.get("id")
                 if not mbid: continue
                 try:
-                    req2 = urllib.request.Request("https://coverartarchive.org" + mbid, headers=headers)
+                    req2 = urllib.request.Request("https://coverartarchive." + "org/release/" + mbid, headers=headers)
                     with urllib.request.urlopen(req2, timeout=3.0) as r2:
                         cdata = json.loads(r2.read().decode("utf-8"))
                     for im in cdata.get("images", []):
@@ -1247,7 +1247,7 @@ def api_media_covers():
     if not back_url and artist:
         try:
             dq = urllib.parse.quote(artist)
-            req3 = urllib.request.Request("https://deezer.com" + dq + "&limit=1", headers=headers)
+            req3 = urllib.request.Request("https://api." + "https://deezer.com" + dq + "&limit=1", headers=headers)
             with urllib.request.urlopen(req3, timeout=3.0) as r3:
                 ddata = json.loads(r3.read().decode("utf-8"))
             hits = ddata.get("data", [])
