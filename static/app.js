@@ -2899,3 +2899,23 @@ document.addEventListener("DOMContentLoaded", () => {
   setCenterView(centerViewMode);
   loadSpeakerImagesUi();
 });
+
+function updateMediaExternalLinks(artist, album) {
+  const a = (artist || "").trim(), al = (album || "").trim();
+  if (!a || a.includes("Esperando")) return;
+  const qBoth = encodeURIComponent((a + " " + al).trim());
+  const w = document.getElementById("lnk-wiki");
+  const d = document.getElementById("lnk-discogs");
+  const am = document.getElementById("lnk-allmusic");
+  const mb = document.getElementById("lnk-mb");
+  if (w) w.href = "https://wikipedia.org" + qBoth;
+  if (d) d.href = "https://discogs.com" + qBoth + "&type=release";
+  if (am) am.href = "https://allmusic.com" + qBoth;
+  if (mb) mb.href = "https://musicbrainz.org" + qBoth + "&type=release_group";
+}
+
+const _origFetchAlbumCovers = (typeof fetchAlbumCovers === "function") ? fetchAlbumCovers : null;
+fetchAlbumCovers = function(artist, album, roonImg) {
+  if (_origFetchAlbumCovers) _origFetchAlbumCovers(artist, album, roonImg);
+  updateMediaExternalLinks(artist, album);
+};

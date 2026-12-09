@@ -122,12 +122,18 @@
           <div id="signal-path-info" style="color:#cbd5e1;font-family:monospace;font-size:0.7rem;line-height:1.4;">Loopback 96kHz ➔ Float64 ➔ Xover 3V ➔ Fase IIR</div>
           <div id="signal-peak-line" style="color:#94a3b8;font-family:monospace;font-size:0.69rem;margin-top:2px;">Pico Tema: -- dBFS · Margen: -- dB</div>
         </div>
-        <div style="background:rgba(0,0,0,0.28);border:1px solid #1e293b;border-radius:8px;padding:10px;flex:1;overflow-y:auto;max-height:175px;">
+        <div style="background:rgba(0,0,0,0.28);border:1px solid #1e293b;border-radius:8px;padding:10px;flex:1;min-height:120px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
             <span id="album-review-title" style="color:#f59e0b;font-weight:700;font-size:0.76rem;">RESEÑA Y CONTEXTO DEL ÁLBUM</span>
             <span id="album-review-src" style="color:var(--muted);font-size:0.68rem;">Editorial</span>
           </div>
-          <p id="album-review-text" style="color:#cbd5e1;font-size:0.8rem;line-height:1.45;margin:0;">Cuando inicies la reproducción en Roon, aquí aparecerá automáticamente la crítica, historia y contexto de grabación del disco.</p>
+          <p id="album-review-text" style="color:#cbd5e1;font-size:0.8rem;line-height:1.45;margin:0;overflow-y:auto;flex:1;padding-right:4px;">Cuando inicies la reproducción en Roon, aquí aparecerá automáticamente la crítica, historia y contexto de grabación del disco.</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08);flex-shrink:0;">
+            <a id="lnk-wiki" href="https://wikipedia.org" target="_blank" rel="noopener" class="s-btn" style="width:auto;padding:3px 8px;font-size:0.66rem;text-decoration:none;">Wikipedia</a>
+            <a id="lnk-discogs" href="https://discogs.com" target="_blank" rel="noopener" class="s-btn" style="width:auto;padding:3px 8px;font-size:0.66rem;text-decoration:none;">Discogs</a>
+            <a id="lnk-allmusic" href="https://allmusic.com" target="_blank" rel="noopener" class="s-btn" style="width:auto;padding:3px 8px;font-size:0.66rem;text-decoration:none;">AllMusic</a>
+            <a id="lnk-mb" href="https://musicbrainz.org" target="_blank" rel="noopener" class="s-btn" style="width:auto;padding:3px 8px;font-size:0.66rem;text-decoration:none;">MusicBrainz</a>
+          </div>
         </div>
       </div>
     </div>
