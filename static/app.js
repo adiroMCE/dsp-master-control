@@ -2747,10 +2747,14 @@ updateSignalPathBadge = function(d) {
   const maxOut = Array.isArray(d.pb_rms) && d.pb_rms.length ? Math.max(...d.pb_rms) : -60;
   if (maxOut > trackPeakMaxDb) trackPeakMaxDb = maxOut;
 
-  const info = document.getElementById("signal-path-info");
-  if (info && trackPeakMaxDb > -55) {
-    const margin = Math.max(0, -trackPeakMaxDb);
-    info.innerText += ` · Pico Tema: ${trackPeakMaxDb.toFixed(1)}dBFS (Margen ${margin.toFixed(1)}dB)`;
+  const pkLine = document.getElementById("signal-peak-line");
+  if (pkLine) {
+    if (trackPeakMaxDb > -55) {
+      const margin = Math.max(0, -trackPeakMaxDb);
+      pkLine.innerText = `Pico Tema: ${trackPeakMaxDb.toFixed(1)} dBFS · Margen: ${margin.toFixed(1)} dB`;
+    } else {
+      pkLine.innerText = "Pico Tema: -- dBFS · Margen: OK";
+    }
   }
 
   // Proteccion activa anti-clipping
