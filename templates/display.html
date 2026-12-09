@@ -139,3 +139,106 @@ tickDisplay();
 </script>
 </body>
 </html>
+<script>
+let lastKey = "", lastTrackPeakKey = "", trackPeakDb = -60.0, revDir = 1;
+
+function initLeds() {
+  ["L", "R"].forEach(s => {
+    const c = document.getElementById("d-led-" + s);
+    if (!c || c.children.length) return;
+    let h = "";
+    for (let i = 0; i < 24; i++) {
+      const col = i < 16 ? "#10b981" : (i < 21 ? "#f59e0b" : "#ef4444");
+      h += `<div style="flex:1;width:100%;border-radius:1px;background:${col};opacity:0.12;"></div>`;
+    }
+    c.innerHTML = h;
+  });
+}
+
+function updateLeds(dbL, dbR) {
+  initLeds();
+  [["L", dbL], ["R", dbR]].forEach(([s, db]) => {
+    const c = document.getElementById("d-led-" + s);
+    if (!c) return;
+    const pct = db <= -65 ? 0 : Math.max(0, Math.min(1, (db + 55) / 55));
+    const lit = Math.round(pct * 24);
+    Array.from(c.children).forEach((el, idx) => { el.style.opacity = idx < lit ? "1" : "0.12"; });
+  });
+}
+
+async function loadSpeakers() {
+  try {
+    const r = await fetch("/api/ui/speaker_images"), d = await r.json();
+    if (d.ok) {
+      if (d.left) document.getElementById("d-spk-L").src = d.left;
+      document.getElementById("d-spk-R").src = d.right || d.left || "";
+    }
+  } catch (e) {}
+}
+async function tickDisplay() {
+  document.getElementById("d-clock").innerText = new Date().toTimeString().slice(0, 5);
+  try {
+    const r = await fetch("/api/status"), d = await r.json();
+    if (!d.ok) return;
+    document.getElementById("d-vol").innerText = Number(d.volume).toFixed(1) + " dB";
+    const m = document.getElementById("d-mute");
+    m.innerText = d.mute ? "MUTE ON" : "SONIDO";
+    m.classList.toggle("muted", !!d.mute);
+    const khz = (d.rate / 1000).toFixed(1);
+    document.getElementById("d-rate").innerText = khz + " kHz / 64-bit";
+    document.getElementById("d-sys").innerText = d.load + "% / " + d.temp + " C";
+    document.getElementById("d-sp-src").innerText = "Roon / HQPlayer NAA · " + khz + " kHz";
+    if (Array.isArray(d.cap_rms)) updateLeds(d.cap_rms[0], d.cap_rms[1]);
+
+    const pb = d.pb_rms || [], maxOut = pb.length ? Math.max(...pb) : -60;
+    const tKey = (d.media && d.media.title) ? (d.media.artist + "|" + d.media.title) : "";
+    if (tKey && tKey !== lastTrackPeakKey) { lastTrackPeakKey = tKey; trackPeakDb = -60.0; }
+    if (maxOut > trackPeakDb) trackPeakDb = maxOut;
+    document.getElementById("d-sp-peak").innerText = trackPeakDb > -55
+      ? ("Pico " + trackPeakDb.toFixed(1) + " dBFS (Margen " + Math.max(0, -trackPeakDb).toFixed(1) + " dB)")
+      : "Sin clipping · Margen OK";
+
+    pb.forEach((db, i) => {
+      const el = document.getElementById("dm" + i);
+      if (el) el.style.height = (db <= -65 ? 0 : Math.max(0, Math.min(100, ((db + 60) / 60) * 100))) + "%";
+    });
+
+    if (d.media) {
+      document.getElementById("d-title").innerText = d.media.title || "";
+      document.getElementById("d-artist").innerText = d.media.artist || "";
+      document.getElementById("d-album").innerText = d.media.album || "";
+      document.getElementById("d-credits").innerText = d.media.credits || "";
+      const img = document.getElementById("d-cover");
+      if (d.media.image_url) { img.src = d.media.image_url; img.style.display = "block"; }
+      const key = (d.media.artist + "|" + d.media.album).toLowerCase();
+      if (key && key !== "|" && key !== lastKey && !(d.media.artist || "").includes("Esperando")) {
+        lastKey = key;
+        const rr = await fetch("/api/media/review?artist=" + encodeURIComponent(d.media.artist||"") + "&album=" + encodeURIComponent(d.media.album||""));
+        const rd = await rr.json();
+        if (rd.ok) {
+          document.getElementById("d-rev-hdr").innerText = (rd.headline || "RESENA DEL ALBUM").toUpperCase();
+          document.getElementById("d-review").innerText = rd.review || "";
+        }
+      }
+    }
+    const rf = await fetch("/api/fir/profile"), df = await rf.json();
+    const firLabel = (df.ok && df.filename) ? df.filename : "Bypass / Fase IIR";
+    document.getElementById("d-fir").innerText = firLabel;
+    document.getElementById("d-sp-fir").innerText = "FIR: " + firLabel;
+  } catch (e) {}
+}
+
+setInterval(() => {
+  const box = document.getElementById("d-rev-box");
+  if (!box || box.scrollHeight <= box.clientHeight + 4) return;
+  box.scrollTop += revDir;
+  if (box.scrollTop + box.clientHeight >= box.scrollHeight - 1) revDir = -1;
+  else if (box.scrollTop <= 0) revDir = 1;
+}, 90);
+
+loadSpeakers();
+setInterval(tickDisplay, 350);
+tickDisplay();
+</script>
+</body>
+</html>
