@@ -743,7 +743,7 @@ async function updateAll() {
   try {
     const r = await fetch("/api/status"), d = await r.json();
     if (d.ok) {
-      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
+      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${typeof activeWaysCount!=="undefined"?activeWaysCount:3}V | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) { const sDb = (typeof applyVuSens === "function") ? applyVuSens(db) : db; b.style.height = (db <= -65 ? 0 : Math.max(0, Math.min(100, ((sDb + 60) / 60) * 100))) + "%"; } });
@@ -808,7 +808,7 @@ async function fastTelemetryTick() {
   try {
     const r = await fetch("/api/status"), d = await r.json();
     if (d.ok) {
-      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
+      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${typeof activeWaysCount!=="undefined"?activeWaysCount:3}V | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mb = document.getElementById("main-mute"); if (mb) { mb.innerText = d.mute ? "MUTE ON" : "SONIDO"; mb.classList.toggle("muted", d.mute); }
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
