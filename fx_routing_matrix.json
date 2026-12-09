@@ -1,0 +1,38 @@
+{
+  "sub": {
+    "pre": false,
+    "w": true,
+    "m": false,
+    "t": false
+  },
+  "comp": {
+    "pre": false,
+    "w": true,
+    "m": false,
+    "t": true
+  },
+  "gate": {
+    "pre": true,
+    "w": false,
+    "m": false,
+    "t": false
+  },
+  "loud": {
+    "pre": true,
+    "w": false,
+    "m": false,
+    "t": false
+  },
+  "color": {
+    "pre": false,
+    "w": true,
+    "m": true,
+    "t": false
+  },
+  "tilt": {
+    "pre": false,
+    "w": false,
+    "m": false,
+    "t": true
+  }
+}

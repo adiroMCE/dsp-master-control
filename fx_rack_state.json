@@ -6,7 +6,7 @@
     "side_gain": 0.0
   },
   "color": {
-    "on": true,
+    "on": false,
     "mode": "tube",
     "drive": 35.0
   },

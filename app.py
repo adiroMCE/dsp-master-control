@@ -29,6 +29,10 @@ def get_pi_temp():
 def index():
     return render_template("index.html")
 
+@app.route("/display")
+def display_hdmi():
+    return render_template("display.html")
+
 @app.route("/api/status")
 def status():
     try:
