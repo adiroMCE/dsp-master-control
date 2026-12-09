@@ -774,15 +774,15 @@
 </div>
 
 <div class="modal-bg" id="coverZoomModal" onclick="if(event.target===this)this.classList.remove('open')">
-  <div class="modal-box" style="max-width:760px;background:#060a12;border:1px solid #334155;border-radius:14px;padding:16px;text-align:center;">
+  <div class="modal-box" style="max-width:94vw;width:1160px;background:#060a12;border:1px solid #334155;border-radius:14px;padding:16px;text-align:center;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
       <span id="zoom-cover-title" style="color:#38bdf8;font-weight:700;font-size:0.9rem;">CARATULA ALTA RESOLUCION</span>
       <div style="display:flex;gap:8px;">
-        <button class="s-btn" style="width:auto;padding:4px 10px;" onclick="toggleZoomScale()">Zoom 1x / 1.8x</button>
+        <button class="s-btn" style="width:auto;padding:4px 10px;" onclick="window._zs=((window._zs||0)+1)%3;const s=[1,2.2,3.5][window._zs];document.getElementById('zoom-cover-img').style.transform='scale('+s+')';">Zoom: 1x / 2.2x / 3.5x</button>
         <button class="tab-btn" onclick="document.getElementById('coverZoomModal').classList.remove('open')">X</button>
       </div>
     </div>
-    <div style="max-height:78vh;overflow:auto;border-radius:8px;background:#020408;padding:6px;">
+    <div style="max-height:86vh;overflow:auto;border-radius:8px;background:#020408;padding:6px;">
       <img id="zoom-cover-img" src="" style="max-width:100%;transition:transform 0.2s ease;transform-origin:top center;">
     </div>
   </div>
