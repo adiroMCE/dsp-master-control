@@ -2713,3 +2713,52 @@ async function openSignalPathModal() {
       </div>`).join("");
   } catch (e) {}
 }
+
+
+let autoHeadroomOn = localStorage.getItem("dsp_auto_headroom") === "1";
+let trackPeakMaxDb = -60.0;
+let lastTrackForPeak = "";
+let lastClipGuardTs = 0;
+
+function syncAutoHeadroomBtn() {
+  const b = document.getElementById("btn-auto-headroom");
+  if (!b) return;
+  b.innerText = autoHeadroomOn ? "Auto-Headroom: ON" : "Auto-Headroom: OFF";
+  b.style.background = autoHeadroomOn ? "#064e3b" : "#0f172a";
+  b.style.color = autoHeadroomOn ? "#4ade80" : "#94a3b8";
+  b.style.borderColor = autoHeadroomOn ? "#10b981" : "#334155";
+}
+
+function toggleAutoHeadroom() {
+  autoHeadroomOn = !autoHeadroomOn;
+  localStorage.setItem("dsp_auto_headroom", autoHeadroomOn ? "1" : "0");
+  syncAutoHeadroomBtn();
+}
+
+const _origUpdateSigBadge = (typeof updateSignalPathBadge === "function") ? updateSignalPathBadge : null;
+updateSignalPathBadge = function(d) {
+  if (_origUpdateSigBadge) _origUpdateSigBadge(d);
+  if (!d) return;
+  const curTrack = (d.media && d.media.title) ? (d.media.artist + "|" + d.media.title) : "";
+  if (curTrack && curTrack !== lastTrackForPeak) {
+    lastTrackForPeak = curTrack;
+    trackPeakMaxDb = -60.0;
+  }
+  const maxOut = Array.isArray(d.pb_rms) && d.pb_rms.length ? Math.max(...d.pb_rms) : -60;
+  if (maxOut > trackPeakMaxDb) trackPeakMaxDb = maxOut;
+
+  const info = document.getElementById("signal-path-info");
+  if (info && trackPeakMaxDb > -55) {
+    const margin = Math.max(0, -trackPeakMaxDb);
+    info.innerText += ` · Pico Tema: ${trackPeakMaxDb.toFixed(1)}dBFS (Margen ${margin.toFixed(1)}dB)`;
+  }
+
+  // Proteccion activa anti-clipping
+  const now = Date.now();
+  if (autoHeadroomOn && maxOut > -0.5 && (now - lastClipGuardTs) > 1200 && typeof changeVol === "function") {
+    lastClipGuardTs = now;
+    changeVol(-1.5);
+  }
+};
+
+document.addEventListener("DOMContentLoaded", () => { syncAutoHeadroomBtn(); });
