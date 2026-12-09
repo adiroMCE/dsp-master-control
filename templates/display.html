@@ -125,6 +125,15 @@ async function tickDisplay() {
     if (df.ok) document.getElementById("d-fir").innerText = df.filename || "Bypass / IIR";
   } catch (e) {}
 }
+
+let revDir = 1;
+setInterval(() => {
+  const box = document.querySelector(".review-box");
+  if (!box || box.scrollHeight <= box.clientHeight + 4) return;
+  box.scrollTop += revDir;
+  if (box.scrollTop + box.clientHeight >= box.scrollHeight - 1) revDir = -1;
+  else if (box.scrollTop <= 0) revDir = 1;
+}, 90);
 setInterval(tickDisplay, 400);
 tickDisplay();
 </script>
