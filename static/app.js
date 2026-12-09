@@ -2805,6 +2805,7 @@ function setCenterView(mode) {
   const s = document.getElementById("center-view-spk");
   const c = document.getElementById("center-view-cov");
   if (g) g.style.display = mode === "gonio" ? "block" : "none";
+  const rta = document.getElementById("rtaCanvas"); if (rta) rta.style.display = mode === "gonio" ? "block" : "none";
   if (s) { s.style.display = mode === "spk" ? "flex" : "none"; if (mode === "spk") { buildSpeakerLeds(); loadSpeakerImagesUi(); } }
   if (c) c.style.display = mode === "cov" ? "flex" : "none";
 }
