@@ -2762,3 +2762,135 @@ updateSignalPathBadge = function(d) {
 };
 
 document.addEventListener("DOMContentLoaded", () => { syncAutoHeadroomBtn(); });
+
+let centerViewMode = localStorage.getItem("dsp_center_view") || "gonio";
+let currentCovers = {front: "", back: ""};
+let lastCoverQueryKey = "";
+let zoomScaled = false;
+
+function buildSpeakerLeds() {
+  ["L", "R"].forEach(side => {
+    const col = document.getElementById("spk-led-" + side);
+    if (!col || col.children.length) return;
+    let html = "";
+    for (let i = 0; i < 20; i++) {
+      const c = i < 13 ? "#10b981" : (i < 17 ? "#f59e0b" : "#ef4444");
+      html += `<div style="flex:1;width:100%;border-radius:1px;background:${c};opacity:0.12;transition:opacity 0.08s;"></div>`;
+    }
+    col.innerHTML = html;
+  });
+}
+
+function updateSpeakerLeds(dbL, dbR) {
+  if (centerViewMode !== "spk") return;
+  buildSpeakerLeds();
+  [["L", dbL], ["R", dbR]].forEach(([side, rawDb]) => {
+    const col = document.getElementById("spk-led-" + side);
+    if (!col) return;
+    const sDb = (typeof applyVuSens === "function") ? applyVuSens(rawDb) : rawDb;
+    const pct = rawDb <= -65 ? 0 : Math.max(0, Math.min(1, (sDb + 60) / 60));
+    const lit = Math.round(pct * 20);
+    Array.from(col.children).forEach((led, idx) => { led.style.opacity = idx < lit ? "1" : "0.12"; });
+  });
+}
+
+function setCenterView(mode) {
+  centerViewMode = mode;
+  localStorage.setItem("dsp_center_view", mode);
+  ["gonio", "spk", "cov"].forEach(m => {
+    const b = document.getElementById("cview-btn-" + m);
+    if (b) b.classList.toggle("on", m === mode);
+  });
+  const g = document.getElementById("gonio");
+  const s = document.getElementById("center-view-spk");
+  const c = document.getElementById("center-view-cov");
+  if (g) g.style.display = mode === "gonio" ? "block" : "none";
+  if (s) { s.style.display = mode === "spk" ? "flex" : "none"; if (mode === "spk") { buildSpeakerLeds(); loadSpeakerImagesUi(); } }
+  if (c) c.style.display = mode === "cov" ? "flex" : "none";
+}
+
+async function loadSpeakerImagesUi() {
+  try {
+    const r = await fetch("/api/ui/speaker_images"), d = await r.json();
+    if (!d.ok) return;
+    const il = document.getElementById("spk-img-L"), ir = document.getElementById("spk-img-R");
+    if (il && d.left) il.src = d.left;
+    if (ir) ir.src = d.right || d.left || "";
+  } catch (e) {}
+}
+
+function uploadSpeakerSide(side, inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async e => {
+    const msg = document.getElementById("spk-cfg-msg");
+    if (msg) msg.innerText = "Subiendo...";
+    const r = await fetch("/api/ui/speaker_images", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({side, data_url: e.target.result || ""})
+    }), d = await r.json();
+    if (msg) msg.innerText = d.ok ? "Imagen Altavoz " + side + " guardada" : "Error";
+    loadSpeakerImagesUi();
+  };
+  rd.readAsDataURL(f);
+}
+
+async function fetchAlbumCovers(artist, album, roonImg) {
+  const bf = document.getElementById("big-cover-front");
+  const bb = document.getElementById("big-cover-back");
+  const badge = document.getElementById("back-cover-badge");
+  if (roonImg && !currentCovers.front) {
+    currentCovers.front = roonImg;
+    if (bf) bf.src = roonImg;
+  }
+  const key = (artist + "|" + album).toLowerCase().trim();
+  if (!key || key === "|" || key === lastCoverQueryKey || artist.includes("Esperando")) return;
+  lastCoverQueryKey = key;
+  try {
+    const r = await fetch("/api/media/covers?artist=" + encodeURIComponent(artist) + "&album=" + encodeURIComponent(album)), d = await r.json();
+    if (d.ok) {
+      currentCovers.front = d.front || roonImg || "";
+      currentCovers.back = d.back || d.front || roonImg || "";
+      if (bf && currentCovers.front) bf.src = currentCovers.front;
+      if (bb && currentCovers.back) bb.src = currentCovers.back;
+      if (badge) badge.innerText = d.back ? "TRASERA [+]" : "CARATULA [+]";
+    }
+  } catch (e) {}
+}
+
+function openCoverZoom(which) {
+  const url = which === "back" ? (currentCovers.back || currentCovers.front) : currentCovers.front;
+  if (!url) return;
+  zoomScaled = false;
+  const img = document.getElementById("zoom-cover-img");
+  const tit = document.getElementById("zoom-cover-title");
+  if (img) { img.src = url; img.style.transform = "scale(1)"; }
+  if (tit) tit.innerText = which === "back" ? "CONTRAPORTADA / CREDITOS (ALTA RESOLUCION)" : "PORTADA FRONTAL (ALTA RESOLUCION)";
+  document.getElementById("coverZoomModal")?.classList.add("open");
+}
+
+function toggleZoomScale() {
+  zoomScaled = !zoomScaled;
+  const img = document.getElementById("zoom-cover-img");
+  if (img) img.style.transform = zoomScaled ? "scale(1.8)" : "scale(1)";
+}
+
+const _origDrawScope = (typeof drawScopeAndRta === "function") ? drawScopeAndRta : null;
+drawScopeAndRta = function(capL, capR, pbRms) {
+  if (_origDrawScope) _origDrawScope(capL, capR, pbRms);
+  updateSpeakerLeds(capL, capR);
+};
+
+const _origFetchRev = (typeof fetchAlbumReview === "function") ? fetchAlbumReview : null;
+fetchAlbumReview = function(artist, album, title) {
+  if (_origFetchRev) _origFetchRev(artist, album, title);
+  const roonImg = document.getElementById("album-img")?.src || "";
+  fetchAlbumCovers(artist, album, roonImg);
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  setCenterView(centerViewMode);
+  loadSpeakerImagesUi();
+});

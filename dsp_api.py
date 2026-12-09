@@ -1197,3 +1197,72 @@ def api_mic_calibration():
         fname = first_line.replace("# UMIK Calibracion:", "").split("(")[0].strip() or "umik_cal.txt"
         return jsonify({"ok": True, "loaded": True, "filename": fname, "points": len(lines)})
     return jsonify({"ok": True, "loaded": False, "filename": "", "points": 0})
+
+_COVERS_CACHE = {}
+
+@dsp_bp.route("/api/ui/speaker_images", methods=["GET", "POST"])
+def api_ui_speaker_images():
+    import base64, time
+    img_dir = Path("/home/diro/camilladsp/webapp/static/img")
+    img_dir.mkdir(parents=True, exist_ok=True)
+    f_l = img_dir / "speaker_L.png"
+    f_r = img_dir / "speaker_R.png"
+
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        side = body.get("side", "L")
+        target = f_r if side == "R" else f_l
+        if body.get("clear"):
+            if target.exists(): target.unlink()
+        else:
+            b64 = body.get("data_url", "")
+            if "," in b64: b64 = b64.split(",", 1)[1]
+            if not b64: return jsonify({"ok": False, "error": "Imagen vacía"})
+            target.write_bytes(base64.b64decode(b64))
+
+    ts = int(time.time())
+    url_l = f"/static/img/speaker_L.png?v={int(f_l.stat().st_mtime)}" if f_l.exists() else ""
+    url_r = f"/static/img/speaker_R.png?v={int(f_r.stat().st_mtime)}" if f_r.exists() else ""
+    return jsonify({"ok": True, "left": url_l, "right": url_r})
+
+@dsp_bp.route("/api/media/covers", methods=["GET"])
+def api_media_covers():
+    import urllib.request, urllib.parse, json
+    artist = (request.args.get("artist") or "").strip()
+    album = (request.args.get("album") or "").strip()
+    if not artist and not album:
+        return jsonify({"ok": False, "front": "", "back": ""})
+    key = f"{artist.lower()}|{album.lower()}"
+    if key in _COVERS_CACHE:
+        return jsonify({"ok": True, **_COVERS_CACHE[key]})
+
+    headers = {"User-Agent": "DSPMasterControl/1.0 (HiFi Audio Client)"}
+    front_url, back_url = "", ""
+    try:
+        q = urllib.parse.quote(f'release:"{album}" AND artist:"{artist}"')
+        mb_url = f"https://musicbrainz.org{q}&fmt=json&limit=5"
+        req = urllib.request.Request(mb_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        for rel in data.get("releases", []):
+            mbid = rel.get("id")
+            if not mbid: continue
+            caa_url = f"https://coverartarchive.org{mbid}"
+            try:
+                req2 = urllib.request.Request(caa_url, headers=headers)
+                with urllib.request.urlopen(req2, timeout=3.5) as r2:
+                    cdata = json.loads(r2.read().decode("utf-8"))
+                for im in cdata.get("images", []):
+                    if im.get("front") and not front_url:
+                        front_url = im.get("image") or im.get("thumbnails", {}).get("large", "")
+                    if im.get("back") and not back_url:
+                        back_url = im.get("image") or im.get("thumbnails", {}).get("large", "")
+                if front_url and back_url: break
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    res = {"front": front_url, "back": back_url}
+    _COVERS_CACHE[key] = res
+    return jsonify({"ok": True, **res})
