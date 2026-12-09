@@ -887,7 +887,7 @@ async function setFirProfile(prof) {
 
 function buildAlignBoard(){
   const w=document.getElementById("align-list");if(!w||w.innerHTML!=="")return;let h="";
-  for(let c=0;c<6;c++)h+=`<div class="align-row"><strong style="font-size:0.82rem;">${stripNames[c]}</strong><input type="range" id="al-rng-${c}" min="0" max="15" step="0.05" value="0" oninput="previewAlign(${c},this.value)" onchange="setStrip(${c},'delay',parseFloat(this.value))"><div class="s-val"><button onclick="stepStrip(${c},'delay',-0.05)">-</button><span id="al-val-${c}">0.00 ms (0.0 cm)</span><button onclick="stepStrip(${c},'delay',0.05)">+</button></div><button class="s-btn" id="al-inv-${c}" onclick="setStrip(${c},'inverted',0)">0° NORM</button></div>`;
+  for(let c=0;c<stripNames.length;c++)h+=`<div class="align-row"><strong style="font-size:0.82rem;">${stripNames[c]}</strong><input type="range" id="al-rng-${c}" min="0" max="15" step="0.05" value="0" oninput="previewAlign(${c},this.value)" onchange="setStrip(${c},'delay',parseFloat(this.value))"><div class="s-val"><button onclick="stepStrip(${c},'delay',-0.05)">-</button><span id="al-val-${c}">0.00 ms (0.0 cm)</span><button onclick="stepStrip(${c},'delay',0.05)">+</button></div><button class="s-btn" id="al-inv-${c}" onclick="setStrip(${c},'inverted',0)">0° NORM</button></div>`;
   w.innerHTML=h;
 }
 function previewAlign(c,v){const m=Math.max(0,parseFloat(v)||0),e=document.getElementById("al-val-"+c);if(e)e.innerText=`${m.toFixed(2)} ms (${(m*34.3).toFixed(1)} cm)`;}
@@ -1042,7 +1042,7 @@ function renderStudioBands() {
     g.innerHTML = `<div style="color:var(--muted);font-size:0.82rem;padding:10px;">Sin filtros PEQ en ${stripNames[studioActiveCh]}. Pulsa <strong>+ Añadir Filtro</strong> para crear uno.</div>`;
     drawStudioEq(); return;
   }
-  g.innerHTML = arr.map((b, i) => `<div class="studio-band-card ${i===studioSelBand?'sel':''}" onclick="studioSelBand=${i};drawStudioEq();"><div style="width:10px;height:28px;border-radius:3px;background:${bandColors[i%bandColors.length]}"></div><select onchange="studioUpdBand(${i},'type',this.value)"><option value="Peaking" ${b.type==='Peaking'?'selected':''}>Peaking</option><option value="Lowshelf" ${b.type==='Lowshelf'?'selected':''}>Lowshelf</option><option value="Highshelf" ${b.type==='Highshelf'?'selected':''}>Highshelf</option><option value="Lowpass" ${b.type==='Lowpass'?'selected':''}>Lowpass</option><option value="Highpass" ${b.type==='Highpass'?'selected':''}>Highpass</option></select><div><small style="color:var(--muted)">Freq</small><input type="number" value="${Math.round(b.freq)}" step="5" oninput="studioUpdBand(${i},'freq',this.value)"></div><div><small style="color:var(--muted)">Gain</small><input type="number" value="${Number(b.gain).toFixed(1)}" step="0.5" oninput="studioUpdBand(${i},'gain',this.value)"></div><div><small style="color:var(--muted)">Q</small><input type="number" value="${Number(b.q).toFixed(2)}" step="0.1" oninput="studioUpdBand(${i},'q',this.value)"></div><button class="s-btn mut" onclick="event.stopPropagation();studioDelBand(${i})">✕</button></div>`).join("");
+  g.innerHTML = arr.map((b, i) => ({b, i})).sort((a, z) => (Number(a.b.freq)||0) - (Number(z.b.freq)||0)).map(({b, i}) => `<div class="studio-band-card ${i===studioSelBand?'sel':''}" onclick="studioSelBand=${i};drawStudioEq();"><div style="width:10px;height:28px;border-radius:3px;background:${bandColors[i%bandColors.length]}"></div><select onchange="studioUpdBand(${i},'type',this.value)"><option value="Peaking" ${b.type==='Peaking'?'selected':''}>Peaking</option><option value="Lowshelf" ${b.type==='Lowshelf'?'selected':''}>Lowshelf</option><option value="Highshelf" ${b.type==='Highshelf'?'selected':''}>Highshelf</option><option value="Lowpass" ${b.type==='Lowpass'?'selected':''}>Lowpass</option><option value="Highpass" ${b.type==='Highpass'?'selected':''}>Highpass</option></select><div><small style="color:var(--muted)">Freq</small><input type="number" value="${Math.round(b.freq)}" step="5" oninput="studioUpdBand(${i},'freq',this.value)"></div><div><small style="color:var(--muted)">Gain</small><input type="number" value="${Number(b.gain).toFixed(1)}" step="0.5" oninput="studioUpdBand(${i},'gain',this.value)"></div><div><small style="color:var(--muted)">Q</small><input type="number" value="${Number(b.q).toFixed(2)}" step="0.1" oninput="studioUpdBand(${i},'q',this.value)"></div><button class="s-btn mut" onclick="event.stopPropagation();studioDelBand(${i})">✕</button></div>`).join("");
   drawStudioEq();
 }
 
@@ -2593,7 +2593,8 @@ applyTopologyToUI = function(ways) {
   }
   const sb = document.getElementById("strips-board");
   if (sb) sb.innerHTML = "";
-  const ab = document.getElementById("align-board");
+  const ab = document.getElementById("align-list");
+  const stTabs = document.getElementById("studio-ch-tabs"); if (stTabs) stTabs.innerHTML = "";
   if (ab) ab.innerHTML = "";
   if (_origApplyTopology) _origApplyTopology(ways);
   if (typeof renderRoutingMatrix === "function") renderRoutingMatrix();
@@ -2602,3 +2603,51 @@ applyTopologyToUI = function(ways) {
 };
 
 document.addEventListener("DOMContentLoaded", () => { loadUmikCalStatus(); });
+
+
+function getWaysColumnsForMatrix() {
+  if (activeWaysCount === 2) {
+    return [
+      {key: "pre", label: "Global Estéreo", sub: "Pre-Xover Ch 0-1", color: "#38bdf8"},
+      {key: "w",   label: "Woofers",        sub: "Post-Xover Ch 0-1", color: "#f59e0b"},
+      {key: "t",   label: "Agudos",         sub: "Post-Xover Ch 2-3", color: "#10b981"}
+    ];
+  }
+  if (activeWaysCount === 4) {
+    return [
+      {key: "pre", label: "Global Estéreo", sub: "Pre-Xover Ch 0-1", color: "#38bdf8"},
+      {key: "s",   label: "Subwoofers",     sub: "Post-Xover Ch 0-1", color: "#ef4444"},
+      {key: "w",   label: "Woofers",        sub: "Post-Xover Ch 2-3", color: "#f59e0b"},
+      {key: "m",   label: "Medios",         sub: "Post-Xover Ch 4-5", color: "#c084fc"},
+      {key: "t",   label: "Tweeters",       sub: "Post-Xover Ch 6-7", color: "#10b981"}
+    ];
+  }
+  return [
+    {key: "pre", label: "Global Estéreo", sub: "Pre-Xover Ch 0-1", color: "#38bdf8"},
+    {key: "w",   label: "Woofers",        sub: "Post-Xover Ch 0-1", color: "#f59e0b"},
+    {key: "m",   label: "Medios",         sub: "Post-Xover Ch 2-3", color: "#c084fc"},
+    {key: "t",   label: "Tweeters",       sub: "Post-Xover Ch 4-5", color: "#10b981"}
+  ];
+}
+
+renderRoutingMatrix = function() {
+  const tb = document.getElementById("fx-matrix-tbody");
+  if (!tb) return;
+  const cols = getWaysColumnsForMatrix();
+  const table = tb.closest("table");
+  const thead = table ? table.querySelector("thead") : null;
+  if (thead) {
+    thead.innerHTML = `<tr style="border-bottom:1px solid #334155;color:#94a3b8;">
+      <th style="text-align:left;padding:8px;">Procesador / Módulo DSP (${activeWaysCount} Vías)</th>
+      ${cols.map(c => `<th style="padding:8px;color:${c.color};">${c.label}<br><small>(${c.sub})</small></th>`).join("")}
+    </tr>`;
+  }
+  tb.innerHTML = MATRIX_ROWS.map(r => {
+    if (!routingMatrix[r.id]) routingMatrix[r.id] = {pre: true, s: false, w: false, m: false, t: false};
+    const row = routingMatrix[r.id];
+    return `<tr style="border-bottom:1px solid #1e293b;">
+      <td style="text-align:left;padding:7px 8px;color:#e2e8f0;font-weight:500;">${r.label}</td>
+      ${cols.map(c => `<td><input type="checkbox" ${row[c.key] ? "checked" : ""} onchange="routingMatrix['${r.id}']['${c.key}']=this.checked"></td>`).join("")}
+    </tr>`;
+  }).join("");
+};
