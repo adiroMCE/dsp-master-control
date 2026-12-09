@@ -760,7 +760,7 @@ async function updateAll() {
     }
   }
   if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
-      updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
+      updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]); updateSignalPathBadge(d);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
         document.getElementById("track-artist").innerText = d.media.artist;
@@ -2651,3 +2651,29 @@ renderRoutingMatrix = function() {
     </tr>`;
   }).join("");
 };
+
+
+async function updateSignalPathBadge(d) {
+  const badge = document.getElementById("signal-quality-badge");
+  const info = document.getElementById("signal-path-info");
+  if (!badge || !info || !d) return;
+  const maxOut = Array.isArray(d.pb_rms) && d.pb_rms.length ? Math.max(...d.pb_rms) : -60;
+  const cpu = Number(d.load) || 0;
+  const ways = typeof activeWaysCount !== "undefined" ? activeWaysCount : 3;
+  const khz = (Number(d.rate || 96000) / 1000).toFixed(0);
+
+  if (maxOut > -0.3) {
+    badge.innerText = "⚠ RIESGO CLIPPING (>0dB)";
+    badge.style.background = "#7f1d1d"; badge.style.color = "#fecaca";
+  } else if (cpu > 80) {
+    badge.innerText = "⚠ CARGA CPU ALTA";
+    badge.style.background = "#78350f"; badge.style.color = "#fde68a";
+  } else {
+    badge.innerText = "★ 64-BIT FLOAT • SIN PÉRDIDA";
+    badge.style.background = "#064e3b"; badge.style.color = "#4ade80";
+  }
+
+  const firTxt = document.getElementById("fir-prof-msg")?.innerText?.replace("Activo: ", "") || "IIR";
+  const firShort = firTxt.includes(".wav") ? `FIR (${firTxt.replace(".wav","")})` : "Fase IIR";
+  info.innerText = `Loopback ${khz}kHz ➔ Float64 ➔ Xover ${ways}V ➔ ${firShort} ➔ Headroom ${maxOut > -55 ? maxOut.toFixed(1)+"dB" : "OK"}`;
+}
