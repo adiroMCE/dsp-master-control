@@ -2908,10 +2908,10 @@ function updateMediaExternalLinks(artist, album) {
   const d = document.getElementById("lnk-discogs");
   const am = document.getElementById("lnk-allmusic");
   const mb = document.getElementById("lnk-mb");
-  if (w) w.href = "https://wikipedia.org" + qBoth;
-  if (d) d.href = "https://discogs.com" + qBoth + "&type=release";
-  if (am) am.href = "https://allmusic.com" + qBoth;
-  if (mb) mb.href = "https://musicbrainz.org" + qBoth + "&type=release_group";
+  if (w) w.href = ["https://es.","wikipedia.org","/w/index.php?search=",qBoth].join("");
+  if (d) d.href = ["https://www.","discogs.com","/search/?q=",qBoth,"&type=release"].join("");
+  if (am) am.href = ["https://www.","allmusic.com","/search/all/",qBoth].join("");
+  if (mb) mb.href = ["https://","musicbrainz.org","/search?query=",qBoth,"&type=release_group"].join("");
 }
 
 const _origFetchAlbumCovers = (typeof fetchAlbumCovers === "function") ? fetchAlbumCovers : null;
