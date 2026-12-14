@@ -250,7 +250,45 @@
         <button class="tab-btn active" style="padding:10px;" onclick="computeRoomEq()">CALCULAR FILTROS FIR</button>
       </div>
 
-      <div class="card" style="justify-content:space-between;">
+      <div class="card" style="border-left:4px solid #a855f7;margin-bottom:10px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+    <div>
+      <h2 style="color:#c084fc;margin:0;">Sonido 3D / Escena Espacial Estereo (Pre-Xover)</h2>
+      <span style="font-size:0.76rem;color:var(--muted);">Cancelacion de diafonia RACE/XTC, matriz Mid/Side panoramica o convolucion 2x2 True Stereo.</span>
+    </div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+      <button class="s-btn on" id="sp3d-btn-off" style="width:auto;padding:5px 10px;" onclick="setSp3dMode('off')">OFF (Bypass)</button>
+      <button class="s-btn" id="sp3d-btn-race" style="width:auto;padding:5px 10px;" onclick="setSp3dMode('race')">RACE / XTC 3D</button>
+      <button class="s-btn" id="sp3d-btn-ms" style="width:auto;padding:5px 10px;" onclick="setSp3dMode('ms')">Mid/Side Panoramico</button>
+      <button class="s-btn" id="sp3d-btn-conv2x2" style="width:auto;padding:5px 10px;" onclick="setSp3dMode('conv2x2')">Convolucion 2x2</button>
+    </div>
+  </div>
+  <div id="sp3d-pane-race" style="display:none;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;">
+    <div><small>Retardo XTC (ms): <b id="lbl-sp-delay">0.22</b></small><input type="range" id="sp-delay" min="0.04" max="0.60" step="0.01" value="0.22" oninput="lblSp('lbl-sp-delay',this.value)" onchange="saveSp3d()"></div>
+    <div><small>Cancelacion (dB): <b id="lbl-sp-cancel">-4.5</b></small><input type="range" id="sp-cancel" min="-14.0" max="-1.0" step="0.5" value="-4.5" oninput="lblSp('lbl-sp-cancel',this.value)" onchange="saveSp3d()"></div>
+    <div><small>Ganancia Directa (dB): <b id="lbl-sp-direct">-1.5</b></small><input type="range" id="sp-direct" min="-6.0" max="0.0" step="0.5" value="-1.5" oninput="lblSp('lbl-sp-direct',this.value)" onchange="saveSp3d()"></div>
+    <div><small>Paso Bajo Agudos (Hz): <b id="lbl-sp-lp">5000</b></small><input type="range" id="sp-lp" min="1500" max="14000" step="100" value="5000" oninput="lblSp('lbl-sp-lp',this.value)" onchange="saveSp3d()"></div>
+    <div><small>Paso Alto Graves (Hz): <b id="lbl-sp-hp">120</b></small><input type="range" id="sp-hp" min="40" max="400" step="10" value="120" oninput="lblSp('lbl-sp-hp',this.value)" onchange="saveSp3d()"></div>
+    <div style="display:flex;flex-direction:column;gap:4px;justify-content:center;font-size:0.75rem;">
+      <label><input type="checkbox" id="sp-invert" checked onchange="saveSp3d()"> Invertir fase cruzada</label>
+      <label><input type="checkbox" id="sp-subsample" checked onchange="saveSp3d()"> Retardo submuestra</label>
+    </div>
+  </div>
+  <div id="sp3d-pane-ms" style="display:none;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;">
+    <div><small>Nivel Mid Centro (dB): <b id="lbl-sp-mid">0.0</b></small><input type="range" id="sp-mid" min="-6.0" max="4.0" step="0.5" value="0.0" oninput="lblSp('lbl-sp-mid',this.value)" onchange="saveSp3d()"></div>
+    <div><small>Anchura Side (dB): <b id="lbl-sp-side">2.5</b></small><input type="range" id="sp-side" min="-6.0" max="8.0" step="0.5" value="2.5" oninput="lblSp('lbl-sp-side',this.value)" onchange="saveSp3d()"></div>
+    <div><small>Mono-Bass Side HP (Hz): <b id="lbl-sp-shp">130</b></small><input type="range" id="sp-shp" min="50" max="350" step="10" value="130" oninput="lblSp('lbl-sp-shp',this.value)" onchange="saveSp3d()"></div>
+  </div>
+  <div id="sp3d-pane-conv2x2" style="display:none;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;background:rgba(0,0,0,0.25);padding:10px;border-radius:8px;">
+    <div><small>Impulso L -&gt; L (.wav)</small><select id="sp-wav-ll" onchange="saveSp3d()" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px;"></select><input type="file" accept=".wav" onchange="uploadSpWav('wav_ll',this)" style="font-size:0.68rem;margin-top:3px;"></div>
+    <div><small>Impulso R -&gt; R (.wav)</small><select id="sp-wav-rr" onchange="saveSp3d()" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px;"></select><input type="file" accept=".wav" onchange="uploadSpWav('wav_rr',this)" style="font-size:0.68rem;margin-top:3px;"></div>
+    <div><small>Cruzado R -&gt; L (.wav)</small><select id="sp-wav-lr" onchange="saveSp3d()" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px;"></select><input type="file" accept=".wav" onchange="uploadSpWav('wav_lr',this)" style="font-size:0.68rem;margin-top:3px;"></div>
+    <div><small>Cruzado L -&gt; R (.wav)</small><select id="sp-wav-rl" onchange="saveSp3d()" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px;"></select><input type="file" accept=".wav" onchange="uploadSpWav('wav_rl',this)" style="font-size:0.68rem;margin-top:3px;"></div>
+    <div><small>Headroom Convolucion (dB): <b id="lbl-sp-cg">-2.0</b></small><input type="range" id="sp-cg" min="-12.0" max="0.0" step="0.5" value="-2.0" oninput="lblSp('lbl-sp-cg',this.value)" onchange="saveSp3d()"></div>
+  </div>
+  <div id="sp3d-msg" style="font-size:0.74rem;color:#4ade80;margin-top:6px;"></div>
+</div>
+<div class="card" style="justify-content:space-between;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <h2>Respuesta de Sala vs Correccion FIR (L/R)</h2>
           <div style="display:flex;gap:8px;align-items:center;">

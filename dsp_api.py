@@ -1276,3 +1276,39 @@ def api_ui_speaker_images():
     ul = f"/static/img/speaker_L.png?v={int(f_l.stat().st_mtime)}" if f_l.exists() else ""
     ur = f"/static/img/speaker_R.png?v={int(f_r.stat().st_mtime)}" if f_r.exists() else ""
     return jsonify({"ok": True, "left": ul, "right": ur})
+
+@dsp_bp.route("/api/spatial3d", methods=("GET", "POST"))
+def api_spatial3d():
+    import base64
+    from spatial3d_engine import SP_DIR, load_sp_state, save_sp_state, apply_sp_to_cfg
+    st = load_sp_state()
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        if body.get("upload_wav"):
+            slot = body.get("slot", "wav_ll")
+            fname = Path(body.get("filename") or "imp.wav").name
+            b64 = body.get("data_url", "")
+            if "," in b64:
+                b64 = b64.split(",", 1).pop()
+            if not b64:
+                return jsonify({"ok": False, "error": "Archivo vacio"})
+            (SP_DIR / fname).write_bytes(base64.b64decode(b64))
+            st[slot] = fname
+            save_sp_state(st)
+        else:
+            for k in tuple(st.keys()):
+                if k in body:
+                    st[k] = body[k]
+            save_sp_state(st)
+        try:
+            c = get_cdsp()
+            try:
+                cfg = c.config.active()
+                apply_sp_to_cfg(cfg, st)
+                c.config.set_active(cfg)
+            finally:
+                c.disconnect()
+        except Exception as exc:
+            return jsonify({"ok": False, "error": str(exc), "state": st})
+    wavs = sorted(p.name for p in SP_DIR.glob("*.wav"))
+    return jsonify({"ok": True, "state": st, "wavs": wavs})

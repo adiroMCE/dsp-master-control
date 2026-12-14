@@ -2919,3 +2919,119 @@ fetchAlbumCovers = function(artist, album, roonImg) {
   if (_origFetchAlbumCovers) _origFetchAlbumCovers(artist, album, roonImg);
   updateMediaExternalLinks(artist, album);
 };
+
+let sp3dMode = "off";
+
+function lblSp(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.innerText = val;
+}
+
+function showSp3dPanes(mode) {
+  sp3dMode = mode || "off";
+  ["off", "race", "ms", "conv2x2"].forEach(m => {
+    const b = document.getElementById("sp3d-btn-" + m);
+    if (b) b.classList.toggle("on", m === sp3dMode);
+    const p = document.getElementById("sp3d-pane-" + m);
+    if (p) p.style.display = m === sp3dMode ? "grid" : "none";
+  });
+}
+
+function setSp3dMode(mode) {
+  showSp3dPanes(mode);
+  saveSp3d();
+}
+
+function fillSpWavSelects(wavs, st) {
+  const opts = '<option value="">-- Sin archivo --</option>' +
+    (wavs || []).map(w => '<option value="' + w + '">' + w + '</option>').join("");
+  [["sp-wav-ll", "wav_ll"], ["sp-wav-rr", "wav_rr"], ["sp-wav-lr", "wav_lr"], ["sp-wav-rl", "wav_rl"]].forEach(pair => {
+    const sel = document.getElementById(pair.slice().shift());
+    const key = pair.slice().pop();
+    if (sel) {
+      sel.innerHTML = opts;
+      sel.value = (st && st[key]) || "";
+    }
+  });
+}
+
+async function loadSp3d() {
+  if (!document.getElementById("sp3d-btn-off")) return;
+  try {
+    const r = await fetch("/api/spatial3d"), d = await r.json();
+    if (!d.ok || !d.state) return;
+    const s = d.state;
+    showSp3dPanes(s.mode || "off");
+    const map = [
+      ["sp-delay", "lbl-sp-delay", s.delay_ms],
+      ["sp-cancel", "lbl-sp-cancel", s.cancel_db],
+      ["sp-direct", "lbl-sp-direct", s.direct_db],
+      ["sp-lp", "lbl-sp-lp", s.lp_hz],
+      ["sp-hp", "lbl-sp-hp", s.hp_hz],
+      ["sp-mid", "lbl-sp-mid", s.mid_db],
+      ["sp-side", "lbl-sp-side", s.side_db],
+      ["sp-shp", "lbl-sp-shp", s.side_hp_hz],
+      ["sp-cg", "lbl-sp-cg", s.conv_gain_db]
+    ];
+    map.forEach(item => {
+      const inp = document.getElementById(item.slice(0, 1).pop());
+      if (inp && item.slice(2, 3).pop() !== undefined) {
+        const val = item.slice(2, 3).pop();
+        inp.value = val;
+        lblSp(item.slice(1, 2).pop(), val);
+      }
+    });
+    const inv = document.getElementById("sp-invert");
+    if (inv) inv.checked = Boolean(s.invert);
+    const sub = document.getElementById("sp-subsample");
+    if (sub) sub.checked = Boolean(s.subsample);
+    fillSpWavSelects(d.wavs || [], s);
+  } catch (e) {}
+}
+
+async function saveSp3d() {
+  const payload = {
+    mode: sp3dMode,
+    delay_ms: parseFloat(document.getElementById("sp-delay")?.value || 0.22),
+    cancel_db: parseFloat(document.getElementById("sp-cancel")?.value || -4.5),
+    direct_db: parseFloat(document.getElementById("sp-direct")?.value || -1.5),
+    lp_hz: parseFloat(document.getElementById("sp-lp")?.value || 5000),
+    hp_hz: parseFloat(document.getElementById("sp-hp")?.value || 120),
+    invert: Boolean(document.getElementById("sp-invert")?.checked),
+    subsample: Boolean(document.getElementById("sp-subsample")?.checked),
+    mid_db: parseFloat(document.getElementById("sp-mid")?.value || 0),
+    side_db: parseFloat(document.getElementById("sp-side")?.value || 2.5),
+    side_hp_hz: parseFloat(document.getElementById("sp-shp")?.value || 130),
+    wav_ll: document.getElementById("sp-wav-ll")?.value || "",
+    wav_rr: document.getElementById("sp-wav-rr")?.value || "",
+    wav_lr: document.getElementById("sp-wav-lr")?.value || "",
+    wav_rl: document.getElementById("sp-wav-rl")?.value || "",
+    conv_gain_db: parseFloat(document.getElementById("sp-cg")?.value || -2.0)
+  };
+  const msg = document.getElementById("sp3d-msg");
+  try {
+    const r = await fetch("/api/spatial3d", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    }), d = await r.json();
+    if (msg) msg.innerText = d.ok ? ("Modo espacial activo: " + sp3dMode.toUpperCase()) : ("Error: " + (d.error || "DSP"));
+  } catch (e) {}
+}
+
+function uploadSpWav(slot, inp) {
+  const f = inp.files && inp.files.item(0);
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async e => {
+    const r = await fetch("/api/spatial3d", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({upload_wav: true, slot: slot, filename: f.name, data_url: e.target.result || ""})
+    }), d = await r.json();
+    if (d.ok) fillSpWavSelects(d.wavs || [], d.state || {});
+  };
+  rd.readAsDataURL(f);
+}
+
+document.addEventListener("DOMContentLoaded", () => { loadSp3d(); });
