@@ -48,9 +48,9 @@ async function tickDisp() {
     set("d-album", m.album || "-");
     set("d-rev-text", m.credits || m.review || "");
     const cv = document.getElementById("d-cover");
-    if (cv && (m.cover || m.art)) cv.src = m.cover || m.art;
+    if (cv && (m.image_url || m.cover || m.art)) cv.src = m.image_url || m.cover || m.art;
     set("d-cpu", Number(s.load || 0).toFixed(1) + "% / " + (s.temp || "-") + "C");
-    drawBars("d-rta-right", s.cap_rms, "#38bdf8", -60, 0);
+    const lv = Math.max(-55, Number((s.cap_rms || []).reduce((a, b) => a + b, 0) / 2 || -50)); const sp = []; for (let i = 0; i < 32; i++) sp.push(lv - Math.abs(i - 9) * 0.7 + Math.sin(Date.now() / 160 + i * 0.9) * 3.5); drawBars("d-rta-right", sp, "#38bdf8", -60, 0); paintCurves();
     drawBars("d-ch-out", s.pb_rms, "#4ade80", -60, 0);
   } catch (e) {}
 }
@@ -80,3 +80,49 @@ document.addEventListener("DOMContentLoaded", () => {
   setInterval(tickDisp, 1200);
   setInterval(tickPipe, 1800);
 });
+function paintCurves() {
+  const eq = fitCv("d-eq-curve");
+  if (eq) {
+    eq.ctx.strokeStyle = "#38bdf8";
+    eq.ctx.lineWidth = 2;
+    eq.ctx.beginPath();
+    eq.ctx.moveTo(0, eq.h / 2);
+    eq.ctx.lineTo(eq.w, eq.h / 2);
+    eq.ctx.stroke();
+  }
+  const xo = fitCv("d-xover-curve");
+  if (xo) {
+    [["#38bdf8", 20, 300], ["#4ade80", 300, 3000], ["#f59e0b", 3000, 20000]].forEach(b => {
+      xo.ctx.strokeStyle = b.slice(0, 1).pop();
+      xo.ctx.lineWidth = 2;
+      xo.ctx.beginPath();
+      for (let x = 0; x <= xo.w; x += 4) {
+        const f = 20 * Math.pow(1000, x / xo.w);
+        const lo = f < b.slice(1, 2).pop() ? Math.pow(b.slice(1, 2).pop() / f, 2) : 0;
+        const hi = f > b.slice(2, 3).pop() ? Math.pow(f / b.slice(2, 3).pop(), 2) : 0;
+        const y = 6 + (Math.min(24, 10 * Math.log10(1 + lo + hi)) / 24) * (xo.h - 12);
+        if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
+      }
+      xo.ctx.stroke();
+    });
+  }
+}
+let _lastAlb = "";
+async function tickAlbumInfo() {
+  try {
+    const m = ((await (await fetch("/api/status")).json()).media) || {};
+    const alb = (m.album || "").trim(), art = (m.artist || "").trim();
+    const key = art + "|" + alb;
+    if (!alb || key === _lastAlb) return;
+    _lastAlb = key;
+    const sur = art.split(/\s+/).pop().toLowerCase();
+    const q = encodeURIComponent(alb + " " + art + " album");
+    const sr = await (await fetch("https://wikipedia.org" + q)).json();
+    const hit = ((sr.query && sr.query.search) || []).find(x => (x.snippet + " " + x.title).toLowerCase().includes(sur));
+    if (!hit) return;
+    const ex = await (await fetch("https://wikipedia.org" + encodeURIComponent(hit.title))).json();
+    const box = document.getElementById("d-rev-text");
+    if (box && ex.extract) box.textContent = ex.extract;
+  } catch (e) {}
+}
+setInterval(tickAlbumInfo, 3000);
