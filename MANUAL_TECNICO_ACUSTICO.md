@@ -153,7 +153,9 @@
 
 ---
 
-## Capitulo 10. Pestana PIPELINE (Inspeccion y Edicion Interactiva por Casilla)
+## Capitulo 10. Pestana PIPELINE (Inspeccion y Edicion Flotante por Casilla)
 * **Acceso directo:** Pestana PIPELINE en la barra superior (extraida de CONFIG para despejar los ajustes del sistema).
-* **Lectura fiel del grafo activo:** Lista cada etapa real del pipeline de CamillaDSP (Mixer, Filter, Delay, Gain y Conv) por canal de salida.
-* **Ajuste rapido con validacion:** Al pulsar una casilla se editan sus parametros numericos o conmutadores (freq, gain, q, delay, inverted, mute) y se valida con CamillaDSP antes de sustituir la configuracion en vivo.
+* **Popover flotante junto al bloque:** Al pulsar cualquier filtro, crossover o mezclador se abre una ventana compacta posicionada al lado de la casilla pulsada (con reajuste automatico para no salirse de la pantalla) que valida con CamillaDSP antes de activar cambios.
+* **Edicion de filtros y mezcladores:** Permite regular freq, gain, q, delay y subsample en filtros, asi como ganancia (dB), Mute (M) e inversion de polaridad (Inv) por ruta Out <- In en mezcladores.
+* **Casilla Input (Ruta de la senal 64-bit):** Abre la auditoria vertical desde Roon / HQPlayer NAA y ALSA Loopback hasta la conversion a 64-bit Float, divisor activo, ecualizacion/FIR, volumen maestro y salida DAC.
+* **Casilla Output (Resumen de ajustes activos):** Resume topologia, dispositivo de salida, volumen, mute, clipped samples, estado de D) Escena (modo, Dry/Wet, Auto-Gain, balance dB/ms y Solo Side) y lista de filtros cargados.

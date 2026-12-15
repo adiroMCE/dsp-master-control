@@ -115,9 +115,10 @@ const DSP_MANUAL_CHAPTERS = [
     svg: "",
     steps: [
       "<strong>Vista dedicada del flujo activo:</strong> Muestra en paralelo cada canal de salida (4, 6 u 8 vias segun topologia 2V, 3V o 4V) junto con los pasos Pre-Xover de escena (sp3d_).",
-      "<strong>Orden real de ejecucion en CamillaDSP:</strong> Cada casilla refleja un bloque real del pipeline (Mixer, Filter IIR, Delay, Gain o Conv FIR) en el orden exacto en que se procesa en coma flotante de 64 bits.",
-      "<strong>Edicion directa por casilla:</strong> Al pulsar un bloque se abre el editor rapido de sus parametros (freq, gain, q, delay, inverted, mute o bypass) y al aplicar se valida la configuracion con CamillaDSP antes de activarla.",
-      "<strong>Consejo practico:</strong> Comprueba siempre que los pasos sp3d_ aparecen antes del mezclador divisor de vias y que cada salida conserva su ganancia de proteccion en agudos."
+      "<strong>Ventana flotante junto a la casilla:</strong> Al pulsar cualquier filtro, crossover o mezclador se abre un popover compacto pegado al bloque (ajustando bordes de pantalla) que valida en CamillaDSP antes de aplicar.",
+      "<strong>Edicion de mezcladores y filtros:</strong> En filtros ajusta freq, gain, q, delay o subsample; en mezcladores ajusta ganancia en dB, Mute (M) e inversion de polaridad (Inv) por cada ruta Out <- In.",
+      "<strong>Casilla Input (Ruta de la senal 64-bit):</strong> Muestra la auditoria paso a paso desde Roon / HQPlayer NAA y ALSA Loopback hasta la conversion a 64-bit Float, divisor activo, ecualizacion/FIR, volumen maestro y salida DAC.",
+      "<strong>Casilla Output (Resumen de ajustes activos):</strong> Despliega topologia, dispositivo de salida, volumen, mute, muestras recortadas (clipped), estado completo de D) Escena (modo, Dry/Wet, Auto-Gain, balance dB/ms y Solo Side) y lista de filtros activos."
     ]
   },
   {
