@@ -363,3 +363,21 @@ function paintRealXover() {
     });
   });
 }
+function paintRealXover() {
+  const c = document.getElementById("d-xover-curve");
+  if (!c || !_specHist.length) return;
+  const w = c.clientWidth || 260, h = c.clientHeight || 80;
+  if (c.width !== w) c.width = w;
+  if (c.height !== h) c.height = h;
+  const ctx = c.getContext("2d");
+  const rows = _specHist.length, rh = Math.max(2, h / 48);
+  _specHist.forEach((row, ri) => {
+    const y = (rows - 1 - ri) * rh;
+    const bw = w / row.length;
+    row.forEach((db, bi) => {
+      const n = Math.max(0, Math.min(1, (db + 60) / 55));
+      ctx.fillStyle = "hsl(" + Math.round(230 - n * 195) + ",90%," + Math.round(10 + n * 52) + "%)";
+      ctx.fillRect(bi * bw, y, bw + 0.5, rh + 0.5);
+    });
+  });
+}
