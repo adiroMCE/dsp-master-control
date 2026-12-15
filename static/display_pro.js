@@ -11,7 +11,7 @@ function fitCv(id) {
 function drawBars(id, vals, col, minDb, maxDb) {
   const g = fitCv(id);
   if (!g) return;
-  const arr = (vals && vals.length) ? vals : new Array(24).fill(minDb);
+  const arr = (vals && vals.length) ? vals : new Array(6).fill(minDb);
   const bw = g.w / arr.length;
   g.ctx.fillStyle = col;
   arr.forEach((v, i) => {
@@ -20,102 +20,63 @@ function drawBars(id, vals, col, minDb, maxDb) {
     g.ctx.fillRect(i * bw + 1, g.h - bh - 2, Math.max(2, bw - 2), bh);
   });
 }
-function drawEqCurve(id, flts) {
-  const g = fitCv(id);
-  if (!g) return;
-  g.ctx.strokeStyle = "#1e293b";
-  g.ctx.beginPath();
-  g.ctx.moveTo(0, g.h / 2);
-  g.ctx.lineTo(g.w, g.h / 2);
-  g.ctx.stroke();
-  g.ctx.strokeStyle = "#38bdf8";
-  g.ctx.lineWidth = 2;
-  g.ctx.beginPath();
-  for (let x = 0; x <= g.w; x += 4) {
-    const f = 20 * Math.pow(1000, x / g.w);
-    let db = 0;
-    (flts || []).forEach(fl => {
-      const p = fl.parameters || {};
-      if (p.freq && p.gain) {
-        const d = Math.log2(f / p.freq) * (p.q || 1.2);
-        db += p.gain / (1 + d * d * 4);
-      }
-    });
-    const y = g.h / 2 - Math.max(-12, Math.min(12, db)) * (g.h / 28);
-    if (x === 0) g.ctx.moveTo(x, y); else g.ctx.lineTo(x, y);
-  }
-  g.ctx.stroke();
+function addDotStep(box, col, t, sub) {
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;gap:8px;align-items:flex-start;padding:4px 6px;border-left:2px solid #1e293b;margin-left:5px;";
+  const dot = document.createElement("span");
+  dot.style.cssText = "width:9px;height:9px;border-radius:50%;background:" + col + ";margin-top:4px;margin-left:-11px;flex-shrink:0;";
+  const info = document.createElement("div");
+  const h = document.createElement("div");
+  h.style.cssText = "color:#f8fafc;font-weight:700;font-size:.74rem;";
+  h.textContent = t;
+  const s = document.createElement("div");
+  s.style.cssText = "color:#94a3b8;font-family:monospace;font-size:.66rem;";
+  s.textContent = sub;
+  info.appendChild(h);
+  info.appendChild(s);
+  row.appendChild(dot);
+  row.appendChild(info);
+  box.appendChild(row);
 }
-function drawXover(id) {
-  const g = fitCv(id);
-  if (!g) return;
-  const bands = [["#38bdf8", 20, 300], ["#4ade80", 300, 3000], ["#f59e0b", 3000, 20000]];
-  bands.forEach(b => {
-    g.ctx.strokeStyle = b[0];
-    g.ctx.lineWidth = 2;
-    g.ctx.beginPath();
-    for (let x = 0; x <= g.w; x += 4) {
-      const f = 20 * Math.pow(1000, x / g.w);
-      const lo = f < b[1] ? Math.pow(b[1] / f, 2) : 0;
-      const hi = f > b[2] ? Math.pow(f / b[2], 2) : 0;
-      const att = Math.min(24, 10 * Math.log10(1 + lo + hi));
-      const y = 6 + (att / 24) * (g.h - 12);
-      if (x === 0) g.ctx.moveTo(x, y); else g.ctx.lineTo(x, y);
-    }
-    g.ctx.stroke();
-  });
-}
-function addPipeV(box, cls, txt) {
-  const d = document.createElement("div");
-  d.className = "p-node" + (cls ? " " + cls : "");
-  d.textContent = txt;
-  box.appendChild(d);
-}
-async function tickDisplay() {
+async function tickDisp() {
   try {
     const s = await (await fetch("/api/status")).json();
-    const m = s.now_playing || s.meta || s;
+    const m = s.media || {};
     const set = (id, v) => { const e = document.getElementById(id); if (e && v) e.textContent = v; };
-    set("d-track", m.track || m.title);
-    set("d-artist", m.artist);
-    set("d-album", m.album);
-    set("d-year", m.year ? String(m.year) : "");
-    set("d-rev-text", m.review || m.summary || m.bio);
+    set("d-track", m.title || m.track || "Roon PCM");
+    set("d-artist", m.artist || "-");
+    set("d-album", m.album || "-");
+    set("d-rev-text", m.credits || m.review || "");
     const cv = document.getElementById("d-cover");
-    if (cv && (m.cover || m.art_url)) cv.src = m.cover || m.art_url;
+    if (cv && (m.cover || m.art)) cv.src = m.cover || m.art;
+    set("d-cpu", Number(s.load || 0).toFixed(1) + "% / " + (s.temp || "-") + "C");
+    drawBars("d-rta-right", s.cap_rms, "#38bdf8", -60, 0);
+    drawBars("d-ch-out", s.pb_rms, "#4ade80", -60, 0);
   } catch (e) {}
 }
 async function tickPipe() {
   try {
     const sm = await (await fetch("/api/pipeline/summary")).json();
-    const ins = await (await fetch("/api/camilla/pipeline_inspector")).json();
-    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-    if (sm.ok) {
-      set("d-vol", sm.volume_db.toFixed(1) + " dB");
-      set("d-sr", sm.samplerate_khz + " kHz / 64b");
-      set("d-fir", sm.fir_label);
-      set("d-dac", sm.pb_dev);
-    }
     const pv = document.getElementById("d-signal-pipe");
-    if (pv && sm.ok) {
-      pv.textContent = "";
-      addPipeV(pv, "lossless", "Origen Digital: Roon / ALSA (" + sm.samplerate_khz + " kHz / " + sm.cap_fmt + " / " + sm.cap_ch + "ch)");
-      addPipeV(pv, "lossless", "Conversion: " + sm.cap_fmt + " PCM a 64-bit Float");
-      addPipeV(pv, "", "Divisor Activo (" + sm.vias + " Vias): Linkwitz-Riley " + sm.pb_ch + "ch");
-      addPipeV(pv, "", "EQ y Convolucion: " + sm.filter_count + " filtros | FIR: " + sm.fir_label);
-      addPipeV(pv, "", "Volumen Maestro: " + sm.volume_db + " dB | Clipped: " + sm.clipped);
-      addPipeV(pv, "lossless", "Conversion: 64-bit Float a " + sm.pb_fmt + " PCM");
-      addPipeV(pv, "lossless", "Salida DAC: " + sm.pb_dev + " (" + sm.pb_ch + "ch / " + sm.pb_fmt + ")");
-    }
-    drawBars("d-rta-left", null, "#38bdf8", -60, 0);
-    drawBars("d-rta-right", null, "#38bdf8", -60, 0);
-    drawBars("d-ch-out", null, "#4ade80", -60, 0);
-    drawEqCurve("d-eq-curve", []);
-    drawXover("d-xover-curve");
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    if (!sm.ok) return;
+    set("d-vol", sm.volume_db.toFixed(1) + " dB");
+    set("d-sr", sm.samplerate_khz + " kHz / 64b");
+    set("d-fir", sm.fir_label);
+    set("d-dac", sm.pb_dev);
+    if (!pv) return;
+    pv.textContent = "";
+    addDotStep(pv, "#c084fc", "Origen Digital", "Roon / ALSA (" + sm.samplerate_khz + " kHz - " + sm.cap_fmt + " - " + sm.cap_ch + "ch)");
+    addDotStep(pv, "#c084fc", "Conversion de Resolucion", sm.cap_fmt + " PCM a 64-bit Float");
+    addDotStep(pv, "#38bdf8", "Divisor Activo (" + sm.vias + " Vias)", "Linkwitz-Riley - " + sm.pb_ch + " ch");
+    addDotStep(pv, "#38bdf8", "EQ y Convolucion", sm.filter_count + " filtros - FIR: " + sm.fir_label);
+    addDotStep(pv, "#38bdf8", "Volumen Maestro", sm.volume_db + " dB - Clipped: " + sm.clipped);
+    addDotStep(pv, "#c084fc", "Conversion de Resolucion", "64-bit Float a " + sm.pb_fmt + " PCM");
+    addDotStep(pv, "#c084fc", "Salida DAC Multicanal", sm.pb_dev + " (" + sm.pb_ch + "ch)");
   } catch (e) {}
 }
 document.addEventListener("DOMContentLoaded", () => {
-  tickDisplay(); tickPipe();
-  setInterval(tickDisplay, 2500);
-  setInterval(tickPipe, 1500);
+  tickDisp(); tickPipe();
+  setInterval(tickDisp, 1200);
+  setInterval(tickPipe, 1800);
 });
