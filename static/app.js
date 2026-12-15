@@ -3035,3 +3035,21 @@ function uploadSpWav(slot, inp) {
 }
 
 document.addEventListener("DOMContentLoaded", () => { loadSp3d(); });
+
+const _origSwitchRackBank = switchRackBank;
+switchRackBank = function(bank) {
+  _origSwitchRackBank(bank);
+  const p = document.getElementById("rack-bank-escena");
+  const b = document.getElementById("btn-rack-escena");
+  if (p) p.style.display = bank === "escena" ? "block" : "none";
+  if (b) b.classList.toggle("on", bank === "escena");
+  if (bank === "escena") {
+    ["dyn", "daw", "mat"].forEach(k => {
+      const ob = document.getElementById("btn-rack-" + k);
+      if (ob) ob.classList.remove("on");
+      const op = document.getElementById("rack-bank-" + k);
+      if (op) op.style.display = "none";
+    });
+    if (typeof loadSp3d === "function") loadSp3d();
+  }
+};
