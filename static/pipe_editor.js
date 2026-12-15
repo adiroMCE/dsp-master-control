@@ -273,3 +273,19 @@ document.addEventListener("click", ev => {
   }
   openPipeNodeEditor(raw, card.getBoundingClientRect());
 });
+
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (typeof openActiveTabHelp !== "function") return;
+  const origHelp = openActiveTabHelp;
+  window.openActiveTabHelp = function() {
+    const pipeSec = document.getElementById("tab-pipeline");
+    const isPipe = pipeSec && (pipeSec.classList.contains("active") || getComputedStyle(pipeSec).display !== "none");
+    if (isPipe && typeof renderFullManualInConfig === "function") {
+      origHelp();
+      renderFullManualInConfig("pipeline");
+      return;
+    }
+    return origHelp();
+  };
+});
