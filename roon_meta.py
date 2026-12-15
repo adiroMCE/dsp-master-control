@@ -84,7 +84,11 @@ def roon_worker():
                     json.dump({"token": roon.token}, f)
 
             while True:
-                zones = roon.zones
+                if roon.token and roon.token != token:
+                    token = roon.token
+                    with open(TOKEN_FILE, "w") as f:
+                        json.dump({"token": token}, f)
+                zones = roon.zones or {}
                 target = None
                 for z in zones.values():
                     if "DSP" in z.get("display_name", "") or z.get("state") == "playing":
