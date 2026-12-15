@@ -504,19 +504,26 @@ function mountSaveYamlBtn() {
 document.addEventListener("DOMContentLoaded", () => { setTimeout(mountSaveYamlBtn, 180); });
 
 const _fastVuCss = document.createElement("style");
-_fastVuCss.textContent = ".meter-fill{transition:none!important}";
+_fastVuCss.textContent = ".meter-fill{transition:none!important;will-change:height}";
 document.head.appendChild(_fastVuCss);
-setInterval(async () => {
+const _vuPeak =;
+async function _pollFastVu() {
   const sec = document.getElementById("tab-sistema");
-  if (!sec || !sec.classList.contains("active")) return;
-  try {
-    const s = await (await fetch("/api/status")).json();
-    const rms = s.pb_rms || [];
-    for (let i = 0; i < rms.length; i++) {
-      const el = document.getElementById("m" + i);
-      if (!el) continue;
-      const pct = Math.max(2, Math.min(100, ((Number(rms.at(i)) + 60) / 60) * 100));
-      el.style.height = pct.toFixed(1) + "%";
-    }
-  } catch (e) {}
-}, 120);
+  if (sec && sec.classList.contains("active")) {
+    try {
+      const s = await (await fetch("/api/status", {cache: "no-store"})).json();
+      const rms = s.pb_rms || [];
+      for (let i = 0; i < rms.length; i++) {
+        const el = document.getElementById("m" + i);
+        if (!el) continue;
+        const target = Math.max(2, Math.min(100, ((Number(rms.at(i)) + 48) / 42) * 100));
+        const prev = _vuPeak.at(i) || 0;
+        const next = target >= prev ? target : Math.max(target, prev * 0.82);
+        _vuPeak.splice(i, 1, next);
+        el.style.height = next.toFixed(1) + "%";
+      }
+    } catch (e) {}
+  }
+  setTimeout(_pollFastVu, 65);
+}
+_pollFastVu();
