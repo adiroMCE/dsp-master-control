@@ -35,7 +35,7 @@ def apply_sp_to_cfg(cfg, st):
         del flts[k]
     for k in [x for x in mixs if x.startswith("sp3d_")]:
         del mixs[k]
-    pipe[:] = [s for s in pipe if not str(s.get("name", "")).startswith("sp3d_")]
+    pipe[:] = [s for s in pipe if not str(s.get("name", "")).startswith("sp3d_") and not any(str(n).startswith("sp3d_") for n in (s.get("names") or ()))]
     mode = st.get("mode", "off")
     if mode == "off":
         return
