@@ -3053,3 +3053,55 @@ switchRackBank = function(bank) {
     if (typeof loadSp3d === "function") loadSp3d();
   }
 };
+
+function setSpSlider(inpId, lblId, val) {
+  const inp = document.getElementById(inpId);
+  if (inp) inp.value = val;
+  lblSp(lblId, val);
+}
+
+function applySpPreset(name) {
+  if (name === "vocal") {
+    showSp3dPanes("race");
+    setSpSlider("sp-delay", "lbl-sp-delay", 0.16);
+    setSpSlider("sp-cancel", "lbl-sp-cancel", -6.0);
+    setSpSlider("sp-direct", "lbl-sp-direct", -1.0);
+    setSpSlider("sp-lp", "lbl-sp-lp", 4500);
+    setSpSlider("sp-hp", "lbl-sp-hp", 160);
+  } else if (name === "jazz") {
+    showSp3dPanes("race");
+    setSpSlider("sp-delay", "lbl-sp-delay", 0.22);
+    setSpSlider("sp-cancel", "lbl-sp-cancel", -4.5);
+    setSpSlider("sp-direct", "lbl-sp-direct", -1.5);
+    setSpSlider("sp-lp", "lbl-sp-lp", 5500);
+    setSpSlider("sp-hp", "lbl-sp-hp", 120);
+  } else if (name === "orquesta") {
+    showSp3dPanes("race");
+    setSpSlider("sp-delay", "lbl-sp-delay", 0.26);
+    setSpSlider("sp-cancel", "lbl-sp-cancel", -3.5);
+    setSpSlider("sp-direct", "lbl-sp-direct", -2.0);
+    setSpSlider("sp-lp", "lbl-sp-lp", 6500);
+    setSpSlider("sp-hp", "lbl-sp-hp", 100);
+  } else if (name === "vintage") {
+    showSp3dPanes("ms");
+    setSpSlider("sp-mid", "lbl-sp-mid", 1.0);
+    setSpSlider("sp-side", "lbl-sp-side", -2.5);
+    setSpSlider("sp-shp", "lbl-sp-shp", 150);
+  }
+  saveSp3d();
+}
+
+function calcSpGeom() {
+  const s = (parseFloat(document.getElementById("sp-geom-s")?.value) || 220) / 100.0;
+  const d = (parseFloat(document.getElementById("sp-geom-d")?.value) || 260) / 100.0;
+  const ear = 0.0875;
+  const nearD = Math.hypot(d, Math.max(0.05, s / 2.0 - ear));
+  const farD = Math.hypot(d, s / 2.0 + ear);
+  const ms = Math.max(0.04, Math.min(0.60, ((farD - nearD) / 343.0) * 1000.0));
+  const rounded = ms.toFixed(2);
+  showSp3dPanes("race");
+  setSpSlider("sp-delay", "lbl-sp-delay", rounded);
+  saveSp3d();
+  const msg = document.getElementById("sp3d-msg");
+  if (msg) msg.innerText = "Retardo geometrico calculado: " + rounded + " ms";
+}
