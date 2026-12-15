@@ -101,6 +101,7 @@ async function slowTick() {
     if (cv.ok) _realFlts = cv.filters || [];
     paintRealCurves();
     paintRealXover();
+    renderInlineFlts();
     const sm = await (await fetch("/api/pipeline/summary")).json();
     const pv = document.getElementById("d-signal-pipe");
     const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
@@ -277,4 +278,32 @@ function renderInlineFlts() {
   if (idx !== -1 && nodes.at(idx + 1)) pv.insertBefore(bx, nodes.at(idx + 1));
   else pv.appendChild(bx);
 }
-setInterval(renderInlineFlts, 1500);
+
+function paintRealXover() {
+  const xo = fitCv("d-xover-curve");
+  if (!xo) return;
+  const cols = ["#38bdf8", "#4ade80", "#f59e0b", "#c084fc"];
+  const xflts = _realFlts.filter(f => f.freq && /lowpass|highpass/i.test(String(f.type)));
+  const seen = new Set();
+  const uniq = xflts.filter(f => {
+    const k = String(f.type).toLowerCase() + "_" + Math.round(Number(f.freq));
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).sort((a, b) => Number(a.freq) - Number(b.freq));
+  uniq.forEach((fl, i) => {
+    const hi = /highpass/i.test(String(fl.type));
+    const ord = Math.max(2, Number(fl.order || 4));
+    xo.ctx.strokeStyle = cols.at(i % cols.length);
+    xo.ctx.lineWidth = 2;
+    xo.ctx.beginPath();
+    for (let x = 0; x <= xo.w; x += 2) {
+      const f = 20 * Math.pow(1000, x / xo.w);
+      const r = hi ? (fl.freq / f) : (f / fl.freq);
+      const db = Math.max(-24, -20 * Math.log10(1 + Math.pow(r, ord)));
+      const y = 6 + (-db / 24) * (xo.h - 12);
+      if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
+    }
+    xo.ctx.stroke();
+  });
+}
