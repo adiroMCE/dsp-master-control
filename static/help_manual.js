@@ -186,6 +186,7 @@ function openActiveTabHelp() {
     "tab-xover3": "crossover",
     "tab-monpro": "monpro",
     "tab-dynpro": "dynpro",
+    "tab-pipeline": "pipeline",
     "tab-config": "config",
     "tab-roomeq": "roomeq"
   };
