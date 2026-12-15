@@ -276,6 +276,7 @@ document.addEventListener("click", ev => {
 
 
 function mountChannelCheckBar() {
+  if (window.location.pathname.includes("/display")) return;
   const board = document.getElementById("camilla-pipeline-board");
   if (!board || document.getElementById("chk-out-bar")) return;
   const bar = document.createElement("div");
@@ -342,6 +343,7 @@ function mountChannelCheckBar() {
 document.addEventListener("DOMContentLoaded", mountChannelCheckBar);
 
 function mountAbCompareBar() {
+  if (window.location.pathname.includes("/display")) return;
   const helpBtn = document.getElementById("globalHelpBtn");
   if (!helpBtn || !helpBtn.parentNode || document.getElementById("ab-toggle-btn")) return;
   const abBtn = document.createElement("button");
@@ -397,6 +399,7 @@ async function refreshUndoLabel() {
 }
 
 function mountPipeUndoBtn() {
+  if (window.location.pathname.includes("/display")) return;
   const old = document.getElementById("pipe-undo-btn");
   if (old) old.remove();
   const updBtn = Array.from(document.querySelectorAll("#tab-pipeline button")).find(

@@ -257,3 +257,24 @@ function paintRealXover() {
     xo.ctx.stroke();
   });
 }
+function renderInlineFlts() {
+  const pv = document.getElementById("d-signal-pipe");
+  if (!pv) return;
+  const old = document.getElementById("d-active-flts");
+  if (old) old.remove();
+  const bx = document.createElement("div");
+  bx.id = "d-active-flts";
+  bx.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:2px 0 4px 16px;font-family:monospace;font-size:.66rem;";
+  _realFlts.slice().sort((a, b) => fltRank(a) - fltRank(b) || String(a.name).localeCompare(String(b.name))).forEach(fl => {
+    const el = document.createElement("div");
+    el.style.cssText = "display:flex;align-items:center;gap:5px;padding:3px 6px;background:rgba(6,10,18,.78);border:1px solid #1e293b;border-radius:5px;color:#e2e8f0;overflow:hidden;";
+    const val = fl.freq ? Math.round(fl.freq) + "Hz" : (fl.delay != null ? fl.delay + "ms" : (fl.gain != null ? Number(fl.gain).toFixed(1) + "dB" : ""));
+    el.innerHTML = fltSvg(fl) + '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + fl.name + (val ? " · " + val : "") + '</span>';
+    bx.appendChild(el);
+  });
+  const nodes = Array.from(pv.children);
+  const idx = nodes.findIndex(n => (n.textContent || "").includes("EQ y Convolucion"));
+  if (idx !== -1 && nodes.at(idx + 1)) pv.insertBefore(bx, nodes.at(idx + 1));
+  else pv.appendChild(bx);
+}
+setInterval(renderInlineFlts, 1500);
