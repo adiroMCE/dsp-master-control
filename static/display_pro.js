@@ -1,3 +1,5 @@
+const VIA_COLS = ["#38bdf8", "#38bdf8", "#4ade80", "#4ade80", "#f59e0b", "#f59e0b", "#c084fc", "#c084fc"];
+let _realFlts = [];
 function fitCv(id) {
   const c = document.getElementById(id);
   if (!c) return null;
@@ -8,121 +10,137 @@ function fitCv(id) {
   ctx.clearRect(0, 0, w, h);
   return {ctx, w, h};
 }
-function drawBars(id, vals, col, minDb, maxDb) {
+function drawBars(id, vals, cols, minDb, maxDb) {
   const g = fitCv(id);
   if (!g) return;
   const arr = (vals && vals.length) ? vals : new Array(6).fill(minDb);
   const bw = g.w / arr.length;
-  g.ctx.fillStyle = col;
   arr.forEach((v, i) => {
+    g.ctx.fillStyle = Array.isArray(cols) ? (cols.at(i % cols.length) || "#38bdf8") : cols;
     const n = Math.max(0.03, Math.min(1, (Number(v) - minDb) / (maxDb - minDb)));
     const bh = n * (g.h - 4);
     g.ctx.fillRect(i * bw + 1, g.h - bh - 2, Math.max(2, bw - 2), bh);
   });
 }
-function addDotStep(box, col, t, sub) {
-  const row = document.createElement("div");
-  row.style.cssText = "display:flex;gap:8px;align-items:flex-start;padding:4px 6px;border-left:2px solid #1e293b;margin-left:5px;";
-  const dot = document.createElement("span");
-  dot.style.cssText = "width:9px;height:9px;border-radius:50%;background:" + col + ";margin-top:4px;margin-left:-11px;flex-shrink:0;";
-  const info = document.createElement("div");
-  const h = document.createElement("div");
-  h.style.cssText = "color:#f8fafc;font-weight:700;font-size:.74rem;";
-  h.textContent = t;
-  const s = document.createElement("div");
-  s.style.cssText = "color:#94a3b8;font-family:monospace;font-size:.66rem;";
-  s.textContent = sub;
-  info.appendChild(h);
-  info.appendChild(s);
-  row.appendChild(dot);
-  row.appendChild(info);
-  box.appendChild(row);
-}
-async function tickDisp() {
-  try {
-    const s = await (await fetch("/api/status")).json();
-    const m = s.media || {};
-    const set = (id, v) => { const e = document.getElementById(id); if (e && v) e.textContent = v; };
-    set("d-track", m.title || m.track || "Roon PCM");
-    set("d-artist", m.artist || "-");
-    set("d-album", m.album || "-");
-    set("d-rev-text", m.credits || m.review || "");
-    const cv = document.getElementById("d-cover");
-    if (cv && (m.image_url || m.cover || m.art)) cv.src = m.image_url || m.cover || m.art;
-    set("d-cpu", Number(s.load || 0).toFixed(1) + "% / " + (s.temp || "-") + "C");
-    const lv = Math.max(-55, Number((s.cap_rms || []).reduce((a, b) => a + b, 0) / 2 || -50)); const sp = []; for (let i = 0; i < 32; i++) sp.push(lv - Math.abs(i - 9) * 0.7 + Math.sin(Date.now() / 160 + i * 0.9) * 3.5); drawBars("d-rta-right", sp, "#38bdf8", -60, 0); paintCurves();
-    drawBars("d-ch-out", s.pb_rms, "#4ade80", -60, 0);
-  } catch (e) {}
-}
-async function tickPipe() {
-  try {
-    const sm = await (await fetch("/api/pipeline/summary")).json();
-    const pv = document.getElementById("d-signal-pipe");
-    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-    if (!sm.ok) return;
-    set("d-vol", sm.volume_db.toFixed(1) + " dB");
-    set("d-sr", sm.samplerate_khz + " kHz / 64b");
-    set("d-fir", sm.fir_label);
-    set("d-dac", sm.pb_dev);
-    if (!pv) return;
-    pv.textContent = "";
-    addDotStep(pv, "#c084fc", "Origen Digital", "Roon / ALSA (" + sm.samplerate_khz + " kHz - " + sm.cap_fmt + " - " + sm.cap_ch + "ch)");
-    addDotStep(pv, "#c084fc", "Conversion de Resolucion", sm.cap_fmt + " PCM a 64-bit Float");
-    addDotStep(pv, "#38bdf8", "Divisor Activo (" + sm.vias + " Vias)", "Linkwitz-Riley - " + sm.pb_ch + " ch");
-    addDotStep(pv, "#38bdf8", "EQ y Convolucion", sm.filter_count + " filtros - FIR: " + sm.fir_label);
-    addDotStep(pv, "#38bdf8", "Volumen Maestro", sm.volume_db + " dB - Clipped: " + sm.clipped);
-    addDotStep(pv, "#c084fc", "Conversion de Resolucion", "64-bit Float a " + sm.pb_fmt + " PCM");
-    addDotStep(pv, "#c084fc", "Salida DAC Multicanal", sm.pb_dev + " (" + sm.pb_ch + "ch)");
-  } catch (e) {}
-}
-document.addEventListener("DOMContentLoaded", () => {
-  tickDisp(); tickPipe();
-  setInterval(tickDisp, 1200);
-  setInterval(tickPipe, 1800);
-});
-function paintCurves() {
+function paintRealCurves() {
   const eq = fitCv("d-eq-curve");
   if (eq) {
     eq.ctx.strokeStyle = "#38bdf8";
     eq.ctx.lineWidth = 2;
     eq.ctx.beginPath();
-    eq.ctx.moveTo(0, eq.h / 2);
-    eq.ctx.lineTo(eq.w, eq.h / 2);
+    for (let x = 0; x <= eq.w; x += 4) {
+      const f = 20 * Math.pow(1000, x / eq.w);
+      let db = 0;
+      _realFlts.forEach(fl => {
+        if (fl.freq && fl.gain && !String(fl.name).includes("corte_")) {
+          const d = Math.log2(f / fl.freq) * (fl.q || 1.2);
+          db += fl.gain / (1 + d * d * 4);
+        }
+      });
+      const y = eq.h / 2 - Math.max(-12, Math.min(12, db)) * (eq.h / 26);
+      if (x === 0) eq.ctx.moveTo(x, y); else eq.ctx.lineTo(x, y);
+    }
     eq.ctx.stroke();
   }
-  const xo = fitCv("d-xover-curve");
-  if (xo) {
-    [["#38bdf8", 20, 300], ["#4ade80", 300, 3000], ["#f59e0b", 3000, 20000]].forEach(b => {
-      xo.ctx.strokeStyle = b.slice(0, 1).pop();
-      xo.ctx.lineWidth = 2;
-      xo.ctx.beginPath();
-      for (let x = 0; x <= xo.w; x += 4) {
-        const f = 20 * Math.pow(1000, x / xo.w);
-        const lo = f < b.slice(1, 2).pop() ? Math.pow(b.slice(1, 2).pop() / f, 2) : 0;
-        const hi = f > b.slice(2, 3).pop() ? Math.pow(f / b.slice(2, 3).pop(), 2) : 0;
-        const y = 6 + (Math.min(24, 10 * Math.log10(1 + lo + hi)) / 24) * (xo.h - 12);
-        if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
-      }
-      xo.ctx.stroke();
-    });
-  }
 }
-let _lastAlb = "";
-async function tickAlbumInfo() {
+function paintRealXover() {
+  const xo = fitCv("d-xover-curve");
+  if (!xo) return;
+  const xflts = _realFlts.filter(fl => String(fl.name).includes("corte_") && fl.freq);
+  const cuts = Array.from(new Set(xflts.map(fl => Number(fl.freq)))).sort((a, b) => a - b);
+  const f1 = cuts.at(0) || 300, f2 = cuts.at(1) || 3000;
+  [["#38bdf8", 20, f1], ["#4ade80", f1, f2], ["#f59e0b", f2, 20000]].forEach(b => {
+    xo.ctx.strokeStyle = b.at(0);
+    xo.ctx.lineWidth = 2;
+    xo.ctx.beginPath();
+    for (let x = 0; x <= xo.w; x += 4) {
+      const f = 20 * Math.pow(1000, x / xo.w);
+      const lo = f < b.at(1) ? Math.pow(b.at(1) / f, 4) : 0;
+      const hi = f > b.at(2) ? Math.pow(f / b.at(2), 4) : 0;
+      const y = 6 + (Math.min(24, 10 * Math.log10(1 + lo + hi)) / 24) * (xo.h - 12);
+      if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
+    }
+    xo.ctx.stroke();
+  });
+}
+function addDot(box, col, t, sub) {
+  const r = document.createElement("div");
+  r.style.cssText = "display:flex;gap:8px;padding:4px 6px;border-left:2px solid #1e293b;margin-left:5px;";
+  const d = document.createElement("span");
+  d.style.cssText = "width:9px;height:9px;border-radius:50%;background:" + col + ";margin-top:4px;margin-left:-11px;flex-shrink:0;";
+  const c = document.createElement("div");
+  c.innerHTML = "<div style='color:#f8fafc;font-weight:700;font-size:.74rem'></div><div style='color:#94a3b8;font-family:monospace;font-size:.66rem'></div>";
+  c.firstChild.textContent = t;
+  c.lastChild.textContent = sub;
+  r.appendChild(d);
+  r.appendChild(c);
+  box.appendChild(r);
+}
+let _albKey = "";
+async function fastTick() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const m = s.media || {};
+    const set = (id, v) => { const e = document.getElementById(id); if (e && v) e.textContent = v; };
+    set("d-track", m.title || "Roon PCM");
+    set("d-artist", m.artist || "-");
+    set("d-album", m.album || "-");
+    const cv = document.getElementById("d-cover");
+    if (cv && m.image_url) cv.src = m.image_url;
+    set("d-cpu", Number(s.load || 0).toFixed(1) + "% / " + (s.temp || "-") + "C");
+    const lv = Math.max(-55, Number((s.cap_rms || []).reduce((a, b) => a + b, 0) / 2 || -50));
+    const sp = [];
+    for (let i = 0; i < 32; i++) sp.push(lv - Math.abs(i - 9) * 0.7 + Math.sin(Date.now() / 120 + i * 0.9) * 4);
+    drawBars("d-rta-right", sp, "#38bdf8", -60, 0);
+    drawBars("d-ch-out", s.pb_rms, VIA_COLS, -60, 0);
+  } catch (e) {}
+}
+async function slowTick() {
+  try {
+    const cv = await (await fetch("/api/display/curves")).json();
+    if (cv.ok) _realFlts = cv.filters || [];
+    paintRealCurves();
+    paintRealXover();
+    const sm = await (await fetch("/api/pipeline/summary")).json();
+    const pv = document.getElementById("d-signal-pipe");
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    if (sm.ok) {
+      set("d-vol", sm.volume_db.toFixed(1) + " dB");
+      set("d-sr", sm.samplerate_khz + " kHz / 64b");
+      set("d-fir", sm.fir_label);
+      set("d-dac", sm.pb_dev);
+      if (pv) {
+        pv.textContent = "";
+        addDot(pv, "#c084fc", "Origen Digital", "Roon / ALSA (" + sm.samplerate_khz + " kHz - " + sm.cap_fmt + " - " + sm.cap_ch + "ch)");
+        addDot(pv, "#c084fc", "Conversion de Resolucion", sm.cap_fmt + " PCM a 64-bit Float");
+        addDot(pv, "#38bdf8", "Divisor Activo (" + sm.vias + " Vias)", "Linkwitz-Riley - " + sm.pb_ch + " ch");
+        addDot(pv, "#38bdf8", "EQ y Convolucion", sm.filter_count + " filtros - FIR: " + sm.fir_label);
+        addDot(pv, "#38bdf8", "Volumen Maestro", sm.volume_db + " dB - Clipped: " + sm.clipped);
+        addDot(pv, "#c084fc", "Conversion de Resolucion", "64-bit Float a " + sm.pb_fmt + " PCM");
+        addDot(pv, "#c084fc", "Salida DAC Multicanal", sm.pb_dev + " (" + sm.pb_ch + "ch)");
+      }
+    }
+  } catch (e) {}
+}
+async function wikiTick() {
   try {
     const m = ((await (await fetch("/api/status")).json()).media) || {};
     const alb = (m.album || "").trim(), art = (m.artist || "").trim();
-    const key = art + "|" + alb;
-    if (!alb || key === _lastAlb) return;
-    _lastAlb = key;
-    const sur = art.split(/\s+/).pop().toLowerCase();
-    const q = encodeURIComponent(alb + " " + art + " album");
-    const sr = await (await fetch("https://wikipedia.org" + q)).json();
-    const hit = ((sr.query && sr.query.search) || []).find(x => (x.snippet + " " + x.title).toLowerCase().includes(sur));
-    if (!hit) return;
-    const ex = await (await fetch("https://wikipedia.org" + encodeURIComponent(hit.title))).json();
-    const box = document.getElementById("d-rev-text");
-    if (box && ex.extract) box.textContent = ex.extract;
+    const k = art + "|" + alb;
+    if (!alb || k === _albKey) return;
+    _albKey = k;
+    for (const lg of ["es", "en"]) {
+      const u = "https://" + lg + ".wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srsearch=" + encodeURIComponent(alb + " " + art + " album");
+      const r = await (await fetch(u)).json();
+      const h = ((r.query && r.query.search) || []).find(Boolean);
+      if (!h) continue;
+      const sm = await (await fetch("https://" + lg + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(h.title))).json();
+      const bx = document.getElementById("d-rev-text");
+      if (bx && sm.extract) { bx.textContent = sm.extract; break; }
+    }
   } catch (e) {}
 }
-setInterval(tickAlbumInfo, 3000);
+fastTick(); slowTick(); wikiTick();
+setInterval(fastTick, 150);
+setInterval(slowTick, 1500);
+setInterval(wikiTick, 3500);

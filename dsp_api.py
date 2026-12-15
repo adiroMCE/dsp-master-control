@@ -1583,3 +1583,19 @@ def api_pipeline_undo():
         return jsonify({"ok": False, "error": str(exc), "count": len(_PIPE_UNDO_LIST)})
     finally:
         c.disconnect()
+
+@dsp_bp.route("/api/display/curves", methods=("GET",))
+def api_display_curves():
+    c = get_cdsp()
+    try:
+        cfg = c.config.active()
+        flts = cfg.get("filters") or {}
+        out = []
+        for k, v in flts.items():
+            p = (v or {}).get("parameters") or {}
+            out.append({"name": k, "type": p.get("type", ""), "freq": p.get("freq"), "gain": p.get("gain"), "q": p.get("q")})
+        return jsonify({"ok": True, "filters": out})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)})
+    finally:
+        c.disconnect()
