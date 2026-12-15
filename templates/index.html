@@ -529,6 +529,18 @@
       
   </section>
 
+  <section id="tab-pipeline" class="tab-content" style="overflow-y:auto;max-height:calc(100vh - 64px);padding-bottom:28px;">
+    <div class="card" style="border-left:4px solid #10b981;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h2 style="color:#10b981;margin:0;">🔀 Pipeline Visual por Canal (Flujo Activo CamillaDSP)</h2>
+            <span style="font-size:0.78rem;color:var(--muted);">Diagrama en tiempo real por cada salida (FIR, Crossover, EQ, Add-ins DAW, Ganancia y Retardo).</span>
+          </div>
+          <button class="s-btn on" style="width:auto;padding:6px 14px;" onclick="loadCamillaInspector()">↻ Actualizar Pipeline</button>
+        </div>
+        <div id="camilla-pipeline-board" style="display:flex;flex-direction:column;gap:8px;overflow-x:auto;padding-bottom:6px;"></div>
+      </div>
+  </section>
   <section id="tab-config" class="tab-content" style="overflow-y:auto;max-height:calc(100vh - 64px);padding-bottom:28px;">
                   
 
