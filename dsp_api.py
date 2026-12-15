@@ -1312,3 +1312,50 @@ def api_spatial3d():
             return jsonify({"ok": False, "error": str(exc), "state": st})
     wavs = sorted(p.name for p in SP_DIR.glob("*.wav"))
     return jsonify({"ok": True, "state": st, "wavs": wavs})
+
+@dsp_bp.route("/api/pipeline/node", methods=("GET", "POST"))
+def api_pipeline_node():
+    c = get_cdsp()
+    try:
+        cfg = c.config.active()
+        flts = cfg.setdefault("filters", {})
+        mixs = cfg.setdefault("mixers", {})
+        if request.method == "GET":
+            name = (request.args.get("name") or "").strip()
+            if name in flts:
+                return jsonify({"ok": True, "kind": "filter", "name": name, "data": flts.get(name)})
+            if name in mixs:
+                return jsonify({"ok": True, "kind": "mixer", "name": name, "data": mixs.get(name)})
+            return jsonify({"ok": False, "error": "Nodo no encontrado"})
+        body = request.get_json(silent=True) or {}
+        name = (body.get("name") or "").strip()
+        kind = body.get("kind", "")
+        if kind == "filter" and name in flts:
+            params = flts.get(name).setdefault("parameters", {})
+            for k, v in (body.get("params") or {}).items():
+                if k in params:
+                    params[k] = v
+        elif kind == "mixer" and name in mixs:
+            for item in (body.get("sources") or ()):
+                d_idx = int(item.get("dest", 0))
+                s_idx = int(item.get("src", 0))
+                for mp_row in mixs.get(name).get("mapping", ()):
+                    if int(mp_row.get("dest", -1)) == d_idx:
+                        srcs = mp_row.get("sources") or ()
+                        if 0 <= s_idx < len(srcs):
+                            src_obj = srcs.copy().pop(s_idx)
+                            if "gain" in item:
+                                src_obj["gain"] = float(item.get("gain"))
+                            if "mute" in item:
+                                src_obj["mute"] = bool(item.get("mute"))
+                            if "inverted" in item:
+                                src_obj["inverted"] = bool(item.get("inverted"))
+        else:
+            return jsonify({"ok": False, "error": "Nodo no editable"})
+        c.config.validate(cfg)
+        c.config.set_active(cfg)
+        return jsonify({"ok": True, "name": name})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)})
+    finally:
+        c.disconnect()

@@ -149,3 +149,11 @@
 ### 9.3. Presets Rapidos y Calculadora Geometrica (cm -> ms)
 * **Presets rapidos por tipo de grabacion:** Botones de un clic para Vocal / Acustico (0.16 ms, -6.0 dB), Jazz / Directo (0.22 ms, -4.5 dB), Orquesta / Sala Grande (0.26 ms, -3.5 dB) y Estereo Antiguo / Pan Duro (modo Mid/Side con Mid +1.0 dB, Side -2.5 dB y Side HP 150 Hz).
 * **Calculadora geometrica XTC (cm -> ms):** A partir de la separacion entre cajas (cm), la distancia al oyente (cm) y una distancia interaural de 17.5 cm (0.0875 m por lado a 343 m/s), calcula y aplica directamente el retardo de cancelacion en ms.
+
+
+---
+
+## Capitulo 10. Pestana PIPELINE (Inspeccion y Edicion Interactiva por Casilla)
+* **Acceso directo:** Pestana PIPELINE en la barra superior (extraida de CONFIG para despejar los ajustes del sistema).
+* **Lectura fiel del grafo activo:** Lista cada etapa real del pipeline de CamillaDSP (Mixer, Filter, Delay, Gain y Conv) por canal de salida.
+* **Ajuste rapido con validacion:** Al pulsar una casilla se editan sus parametros numericos o conmutadores (freq, gain, q, delay, inverted, mute) y se valida con CamillaDSP antes de sustituir la configuracion en vivo.

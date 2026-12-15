@@ -110,7 +110,18 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Presets rapidos y calculadora geometrica:</strong> Botones de un clic (Vocal / Acustico, Jazz / Directo, Orquesta / Sala Grande y Estereo Antiguo / Pan Duro) y calculo de retardo XTC en ms a partir de la separacion entre cajas y la distancia al oyente en cm."]
   },
   {
-    id: "config", num: "Cap. 9", title: "CONFIG — Topología 2/3/4 Vías, Protección y Manual",
+    id: "pipeline", num: "Cap. 9", title: "PIPELINE — Flujo Activo y Edicion por Bloque",
+    summary: "Inspeccion en vivo y ajuste directo de filtros, retardos, ganancias y mezcladores por canal.",
+    svg: "",
+    steps: [
+      "<strong>Vista dedicada del flujo activo:</strong> Muestra en paralelo cada canal de salida (4, 6 u 8 vias segun topologia 2V, 3V o 4V) junto con los pasos Pre-Xover de escena (sp3d_).",
+      "<strong>Orden real de ejecucion en CamillaDSP:</strong> Cada casilla refleja un bloque real del pipeline (Mixer, Filter IIR, Delay, Gain o Conv FIR) en el orden exacto en que se procesa en coma flotante de 64 bits.",
+      "<strong>Edicion directa por casilla:</strong> Al pulsar un bloque se abre el editor rapido de sus parametros (freq, gain, q, delay, inverted, mute o bypass) y al aplicar se valida la configuracion con CamillaDSP antes de activarla.",
+      "<strong>Consejo practico:</strong> Comprueba siempre que los pasos sp3d_ aparecen antes del mezclador divisor de vias y que cada salida conserva su ganancia de proteccion en agudos."
+    ]
+  },
+  {
+    id: "config", num: "Cap. 10", title: "CONFIG — Topología 2/3/4 Vías, Protección y Manual",
     summary: "Selector de arquitectura DAC8x (4, 6 u 8 canales), límites seguros por driver y guía completa.",
     svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="16" y="12" width="568" height="32" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="300" y="32" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">SELECTOR DE TOPOLOGÍA: 2 VÍAS (4ch) • 3 VÍAS (6ch) • 4 VÍAS (8ch)</text><rect x="16" y="50" width="568" height="34" rx="6" fill="#1e293b" stroke="#f87171"/><text x="300" y="71" fill="#f87171" font-size="10" font-weight="bold" text-anchor="middle">PROTECCIÓN DE DRIVERS: Topes Min Hz / Max Hz infranqueables por vía</text></svg>`,
     steps: [
