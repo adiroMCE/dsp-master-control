@@ -1366,3 +1366,49 @@ def api_pipeline_node():
         return jsonify({"ok": False, "error": str(exc)})
     finally:
         c.disconnect()
+
+@dsp_bp.route("/api/pipeline/summary", methods=("GET",))
+def api_pipeline_summary():
+    from spatial3d_engine import load_sp_state
+    c = get_cdsp()
+    try:
+        cfg = c.config.active()
+        devs = cfg.get("devices") or {}
+        cap = devs.get("capture") or {}
+        pb = devs.get("playback") or {}
+        sr = int(devs.get("samplerate") or 96000)
+        cap_ch = int(cap.get("channels") or 2)
+        pb_ch = int(pb.get("channels") or 6)
+        vias = max(1, pb_ch // 2)
+        cap_fmt = str(cap.get("format") or "S32LE")
+        pb_fmt = str(pb.get("format") or "S32LE")
+        pb_dev = str(pb.get("device") or "hw:Loopback,1,1")
+        flts = cfg.get("filters") or {}
+        mixs = cfg.get("mixers") or {}
+        fir_names = [k for k, v in flts.items() if str((v or {}).get("type", "")) == "Conv"]
+        vol = round(float(c.volume.main_volume()), 1)
+        mute = bool(c.volume.main_mute())
+        clipped = int(c.status.clipped_samples() or 0)
+        sp = load_sp_state()
+        return jsonify({
+            "ok": True,
+            "samplerate_khz": round(sr / 1000.0, 1),
+            "cap_ch": cap_ch,
+            "pb_ch": pb_ch,
+            "vias": vias,
+            "cap_fmt": cap_fmt,
+            "pb_fmt": pb_fmt,
+            "pb_dev": pb_dev,
+            "filter_count": len(flts),
+            "mixer_count": len(mixs),
+            "fir_label": ", ".join(fir_names) if fir_names else "Bypass (Fase minima IIR)",
+            "volume_db": vol,
+            "mute": mute,
+            "clipped": clipped,
+            "spatial": sp,
+            "filters_list": sorted(flts.keys())
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)})
+    finally:
+        c.disconnect()

@@ -1,3 +1,72 @@
+
+function addPipeStep(parent, dotColor, titleTxt, subTxt) {
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;gap:8px;align-items:flex-start;margin-bottom:7px;";
+  const dot = document.createElement("span");
+  dot.style.cssText = "width:9px;height:9px;border-radius:50%;background:" + dotColor + ";margin-top:4px;flex-shrink:0;";
+  const col = document.createElement("div");
+  const t = document.createElement("div");
+  t.style.cssText = "color:#f8fafc;font-weight:700;font-size:0.74rem;";
+  t.textContent = titleTxt;
+  const s = document.createElement("div");
+  s.style.cssText = "color:#94a3b8;font-family:monospace;font-size:0.69rem;line-height:1.35;";
+  s.textContent = subTxt;
+  col.appendChild(t);
+  col.appendChild(s);
+  row.appendChild(dot);
+  row.appendChild(col);
+  parent.appendChild(row);
+}
+
+async function openPipeIoSummary(kind, rect) {
+  let box = document.getElementById("pipe-node-editor");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "pipe-node-editor";
+    document.body.appendChild(box);
+  }
+  box.style.cssText = "position:fixed;z-index:9999;min-width:300px;max-width:380px;max-height:80vh;overflow-y:auto;padding:12px;background:#0b1120;border:1px solid #38bdf8;border-radius:8px;box-shadow:0 12px 28px rgba(0,0,0,0.65);font-size:0.74rem;";
+  box.textContent = "Cargando resumen...";
+  positionPipePopover(box, rect);
+  const r = await fetch("/api/pipeline/summary");
+  const d = await r.json();
+  box.textContent = "";
+  const hdr = document.createElement("div");
+  hdr.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #1e293b;";
+  const title = document.createElement("strong");
+  title.style.color = "#38bdf8";
+  title.textContent = kind === "input" ? "Ruta de la senal: Mejorado (64-bit)" : "Resumen de Ajustes Activos (Output)";
+  const closeBtn = document.createElement("button");
+  closeBtn.className = "s-btn";
+  closeBtn.style.cssText = "width:auto;padding:2px 7px;";
+  closeBtn.textContent = "X";
+  closeBtn.onclick = closePipeEditor;
+  hdr.appendChild(title);
+  hdr.appendChild(closeBtn);
+  box.appendChild(hdr);
+  if (!d.ok) {
+    box.appendChild(document.createTextNode("Error: " + (d.error || "")));
+    return;
+  }
+  if (kind === "input") {
+    addPipeStep(box, "#c084fc", "Origen Digital", "Roon / HQPlayer NAA -> ALSA Loopback (" + d.samplerate_khz + " kHz - " + d.cap_fmt + " - " + d.cap_ch + "ch)");
+    addPipeStep(box, "#c084fc", "Conversion de Resolucion", d.cap_fmt + " PCM a 64-bit Float (IEEE-754 Doble Precision)");
+    addPipeStep(box, "#38bdf8", "Divisor Activo (" + d.vias + " Vias)", "Crossover Linkwitz-Riley - " + d.pb_ch + " canales discretos");
+    addPipeStep(box, "#38bdf8", "Ecualizacion y Convolucion", d.filter_count + " filtros activos - FIR: " + d.fir_label);
+    addPipeStep(box, "#38bdf8", "Control de Volumen Maestro", d.volume_db + " dB - Clipped samples: " + d.clipped);
+    addPipeStep(box, "#c084fc", "Conversion de Resolucion", "64-bit Float a " + d.pb_fmt + " PCM");
+    addPipeStep(box, "#c084fc", "Salida DAC Multicanal", d.pb_dev + " (" + d.pb_ch + "ch / " + d.pb_fmt + ")");
+  } else {
+    const sp = d.spatial || {};
+    addPipeStep(box, "#4ade80", "Salida y Topologia", d.vias + " vias (" + d.pb_ch + " ch) - " + d.pb_dev + " - " + d.samplerate_khz + " kHz");
+    addPipeStep(box, "#38bdf8", "Volumen y Proteccion", "Maestro: " + d.volume_db + " dB - Mute: " + (d.mute ? "ON" : "OFF") + " - Clipped: " + d.clipped);
+    addPipeStep(box, "#c084fc", "Escena Espacial (D)", "Modo: " + String(sp.mode || "off").toUpperCase() + " - Dry/Wet: " + (sp.wet_pct ?? 100) + "% - Auto-Gain: " + (sp.auto_gain !== false ? "ON" : "OFF"));
+    addPipeStep(box, "#f59e0b", "Foco y Solo Side", "Balance: " + (sp.bal_db ?? 0) + " dB / " + (sp.bal_ms ?? 0) + " ms - Solo Side: " + (sp.solo_side ? "ON" : "OFF"));
+    addPipeStep(box, "#38bdf8", "Bloques Activos (" + d.filter_count + " filtros, " + d.mixer_count + " mixers)", (d.filters_list || []).join(", "));
+  }
+  positionPipePopover(box, rect);
+}
+
 function closePipeEditor() {
   const box = document.getElementById("pipe-node-editor");
   if (box) box.remove();
@@ -193,5 +262,14 @@ document.addEventListener("click", ev => {
   const hdr = card.querySelector("div");
   const raw = ((hdr && hdr.textContent) || "").trim();
   if (!raw || raw.startsWith("Channel ")) return;
+  const lowRaw = raw.toLowerCase();
+  if (lowRaw.includes("input") || lowRaw.includes("capture") || lowRaw.includes("entrada")) {
+    openPipeIoSummary("input", card.getBoundingClientRect());
+    return;
+  }
+  if (lowRaw.includes("output") || lowRaw.includes("playback") || lowRaw.includes("salida")) {
+    openPipeIoSummary("output", card.getBoundingClientRect());
+    return;
+  }
   openPipeNodeEditor(raw, card.getBoundingClientRect());
 });
