@@ -352,6 +352,15 @@
     <div><small>Cruzado L -&gt; R (.wav)</small><select id="sp-wav-rl" onchange="saveSp3d()" style="width:100%;background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px;"></select><input type="file" accept=".wav" onchange="uploadSpWav('wav_rl',this)" style="font-size:0.68rem;margin-top:3px;"></div>
     <div><small>Headroom Convolucion (dB): <b id="lbl-sp-cg">-2.0</b></small><input type="range" id="sp-cg" min="-12.0" max="0.0" step="0.5" value="-2.0" oninput="lblSp('lbl-sp-cg',this.value)" onchange="saveSp3d()"></div>
   </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;background:rgba(0,0,0,0.22);padding:9px;border-radius:8px;margin-top:8px;font-size:0.74rem;">
+    <div><small>Mezcla Dry/Wet (%): <b id="lbl-sp-wet">100</b></small><input type="range" id="sp-wet" min="0" max="100" step="5" value="100" oninput="lblSp('lbl-sp-wet',this.value)" onchange="saveSp3d()"></div>
+    <div><small>Balance Foco (dB): <b id="lbl-sp-bdb">0.0</b></small><input type="range" id="sp-bdb" min="-1.5" max="1.5" step="0.1" value="0.0" oninput="lblSp('lbl-sp-bdb',this.value)" onchange="saveSp3d()"></div>
+    <div><small>Balance Foco (ms): <b id="lbl-sp-bms">0.00</b></small><input type="range" id="sp-bms" min="-0.20" max="0.20" step="0.01" value="0.00" oninput="lblSp('lbl-sp-bms',this.value)" onchange="saveSp3d()"></div>
+    <div style="display:flex;flex-direction:column;gap:4px;justify-content:center;">
+      <label><input type="checkbox" id="sp-solo-side" onchange="saveSp3d()"> Solo Side (L - R)</label>
+      <label><input type="checkbox" id="sp-auto-gain" checked onchange="saveSp3d()"> Auto-Gain (nivel)</label>
+    </div>
+  </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #1e293b;font-size:0.74rem;">
     <span style="color:var(--muted);">Presets:</span>
     <button class="s-btn" style="width:auto;padding:4px 8px;" onclick="applySpPreset('vocal')">Vocal / Acustico</button>

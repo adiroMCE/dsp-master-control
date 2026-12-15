@@ -11,7 +11,7 @@ DEFAULT_SP = {
     "invert": True, "subsample": True, "mid_db": 0.0,
     "side_db": 2.5, "side_hp_hz": 130.0,
     "wav_ll": "", "wav_lr": "", "wav_rl": "", "wav_rr": "",
-    "conv_gain_db": -2.0
+    "conv_gain_db": -2.0, "wet_pct": 100, "solo_side": False, "auto_gain": True, "bal_db": 0.0, "bal_ms": 0.0
 }
 
 def load_sp_state():
@@ -111,3 +111,66 @@ def apply_sp_to_cfg(cfg, st):
             steps.append({"type": "Mixer", "name": "sp3d_c_sum"})
     for i, s in enumerate(steps):
         pipe.insert(i, s)
+    if steps:
+        append_post_stage(cfg, st, pipe)
+
+
+def append_post_stage(cfg, st, pipe):
+    import math
+    wet = max(0.0, min(1.0, float(st.get("wet_pct", 100)) / 100.0))
+    dry = 1.0 - wet
+    db = lambda g: round(20.0 * math.log10(max(g, 1e-4)), 2)
+    comp = 0.0
+    if st.get("auto_gain", True):
+        mode = st.get("mode", "off")
+        comp = 1.5 if mode == "race" else (1.0 if mode == "ms" else (2.0 if mode == "conv2x2" else 0.0))
+    bal = max(-1.5, min(1.5, float(st.get("bal_db", 0.0))))
+    gL = comp - (bal / 2.0)
+    gR = comp + (bal / 2.0)
+    flts = cfg.setdefault("filters", {})
+    mixs = cfg.setdefault("mixers", {})
+    mixs["sp3d_keep_dry"] = {
+        "channels": {"in": 2, "out": 4},
+        "mapping": [{"dest": d, "sources": [{"channel": c, "gain": 0.0, "inverted": False}]} for d, c in ((0, 0), (1, 1), (2, 0), (3, 1))]
+    }
+    mixs["sp3d_drop_dry"] = {
+        "channels": {"in": 4, "out": 4},
+        "mapping": [{"dest": d, "sources": [{"channel": d, "gain": 0.0, "inverted": False}]} for d in (0, 1, 2, 3)]
+    }
+    if st.get("solo_side", False):
+        m_out = [
+            {"dest": 0, "sources": [{"channel": 0, "gain": -6.02 + comp, "inverted": False}, {"channel": 1, "gain": -6.02 + comp, "inverted": True}]},
+            {"dest": 1, "sources": [{"channel": 0, "gain": -6.02 + comp, "inverted": False}, {"channel": 1, "gain": -6.02 + comp, "inverted": True}]}
+        ]
+    else:
+        srcL = [{"channel": 0, "gain": round(db(wet) + gL, 2), "inverted": False}]
+        srcR = [{"channel": 1, "gain": round(db(wet) + gR, 2), "inverted": False}]
+        if dry > 0.005:
+            srcL.append({"channel": 2, "gain": round(db(dry) + gL, 2), "inverted": False})
+            srcR.append({"channel": 3, "gain": round(db(dry) + gR, 2), "inverted": False})
+        m_out = [{"dest": 0, "sources": srcL}, {"dest": 1, "sources": srcR}]
+    mixs["sp3d_post_sum"] = {"channels": {"in": 4, "out": 2}, "mapping": m_out}
+    added = [{"type": "Mixer", "name": "sp3d_post_sum"}]
+    bms = max(-0.20, min(0.20, float(st.get("bal_ms", 0.0))))
+    if abs(bms) >= 0.005:
+        flts["sp3d_bal_delay"] = {"type": "Delay", "parameters": {"delay": round(abs(bms), 3), "unit": "ms", "subsample": True}}
+        ch_d = list((0,)) if bms > 0 else list((1,))
+        added.append({"type": "Filter", "channels": ch_d, "names": ["sp3d_bal_delay"]})
+    n_sp = 0
+    for item in pipe:
+        nm = str(item.get("name", ""))
+        nms = [str(x) for x in (item.get("names") or ())]
+        if nm.startswith("sp3d_") or any(x.startswith("sp3d_") for x in nms):
+            n_sp += 1
+        else:
+            break
+    if st.get("solo_side", False):
+        mixs["sp3d_post_sum"]["channels"]["in"] = 2
+        pipe.insert(n_sp, {"type": "Mixer", "name": "sp3d_post_sum"})
+        if len(added) > 1:
+            pipe.insert(n_sp + 1, added.pop())
+    else:
+        pipe.insert(0, {"type": "Mixer", "name": "sp3d_keep_dry"})
+        pipe.insert(n_sp + 1, {"type": "Mixer", "name": "sp3d_drop_dry"})
+        for off, stp in enumerate(added):
+            pipe.insert(n_sp + 2 + off, stp)

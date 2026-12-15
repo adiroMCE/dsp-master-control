@@ -2971,7 +2971,10 @@ async function loadSp3d() {
       ["sp-mid", "lbl-sp-mid", s.mid_db],
       ["sp-side", "lbl-sp-side", s.side_db],
       ["sp-shp", "lbl-sp-shp", s.side_hp_hz],
-      ["sp-cg", "lbl-sp-cg", s.conv_gain_db]
+      ["sp-cg", "lbl-sp-cg", s.conv_gain_db],
+      ["sp-wet", "lbl-sp-wet", s.wet_pct ?? 100],
+      ["sp-bdb", "lbl-sp-bdb", s.bal_db ?? 0],
+      ["sp-bms", "lbl-sp-bms", s.bal_ms ?? 0]
     ];
     map.forEach(item => {
       const inp = document.getElementById(item.slice(0, 1).pop());
@@ -2985,6 +2988,8 @@ async function loadSp3d() {
     if (inv) inv.checked = Boolean(s.invert);
     const sub = document.getElementById("sp-subsample");
     if (sub) sub.checked = Boolean(s.subsample);
+    const ss = document.getElementById("sp-solo-side"); if (ss) ss.checked = Boolean(s.solo_side);
+    const ag = document.getElementById("sp-auto-gain"); if (ag) ag.checked = s.auto_gain !== false;
     fillSpWavSelects(d.wavs || [], s);
   } catch (e) {}
 }
@@ -3006,7 +3011,12 @@ async function saveSp3d() {
     wav_rr: document.getElementById("sp-wav-rr")?.value || "",
     wav_lr: document.getElementById("sp-wav-lr")?.value || "",
     wav_rl: document.getElementById("sp-wav-rl")?.value || "",
-    conv_gain_db: parseFloat(document.getElementById("sp-cg")?.value || -2.0)
+    conv_gain_db: parseFloat(document.getElementById("sp-cg")?.value || -2.0),
+    wet_pct: parseFloat(document.getElementById("sp-wet")?.value ?? 100),
+    bal_db: parseFloat(document.getElementById("sp-bdb")?.value || 0),
+    bal_ms: parseFloat(document.getElementById("sp-bms")?.value || 0),
+    solo_side: Boolean(document.getElementById("sp-solo-side")?.checked),
+    auto_gain: Boolean(document.getElementById("sp-auto-gain")?.checked)
   };
   const msg = document.getElementById("sp3d-msg");
   try {
