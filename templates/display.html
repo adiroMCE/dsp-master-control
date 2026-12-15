@@ -44,6 +44,7 @@ html,body{height:100vh;width:100vw;overflow:hidden;background:#060a12;color:#e2e
   <div id="display-sp3d-badge" style="padding:5px 10px;border-radius:7px;font-family:monospace;font-size:.71rem;font-weight:700;background:#060a12;border:1px solid #334155;color:#cbd5e1">ESCENA: OFF</div>
   <div class="lbl" style="color:#38bdf8;margin:0">Ruta de la Senal (64-bit) y Pipeline Vertical</div>
   <div id="d-signal-pipe" class="pipe-v"></div>
+  <div id="d-active-flts"></div>
 </section>
 <section class="col">
   <div class="r-hdr">
@@ -69,3 +70,14 @@ html,body{height:100vh;width:100vw;overflow:hidden;background:#060a12;color:#e2e
 <script src="/static/pipe_editor.js"></script>
 <script src="/static/display_pro.js"></script>
 </body></html>
+<style>
+body{background:#060a12 url('/static/img/speaker_L.png') left center/50% 100% no-repeat,url('/static/img/speaker_R.png') right center/50% 100% no-repeat}
+.disp-grid{background:rgba(6,10,18,.78)}
+.col{background:rgba(11,17,32,.78)}
+.panel,.c-box{background:rgba(6,10,18,.72)}
+.np-top{flex-direction:column}
+.np-top img{width:100%;height:auto;max-height:42vh;object-fit:contain}
+.rev-box{font-size:.86rem;line-height:1.48}
+.pipe-v{flex:0 0 auto;overflow:visible}
+#d-active-flts{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start;font-family:monospace;font-size:.63rem}
+</style>

@@ -144,3 +144,34 @@ fastTick(); slowTick(); wikiTick();
 setInterval(fastTick, 150);
 setInterval(slowTick, 1500);
 setInterval(wikiTick, 3500);
+function paintRealXover() {
+  const xo = fitCv("d-xover-curve");
+  if (!xo) return;
+  const xf = _realFlts.filter(fl => fl.freq && /lowpass|highpass|corte_/i.test(String(fl.type) + String(fl.name)));
+  const cuts = Array.from(new Set(xf.map(fl => Math.round(Number(fl.freq))))).filter(n => n > 40 && n < 16000).sort((a, b) => a - b);
+  const f1 = cuts.at(0) || 300, f2 = cuts.at(1) || (cuts.length > 1 ? cuts.at(1) : 3000);
+  const segs = cuts.length === 1 ? [["#38bdf8", 20, f1], ["#f59e0b", f1, 20000]] : [["#38bdf8", 20, f1], ["#4ade80", f1, f2], ["#f59e0b", f2, 20000]];
+  segs.forEach(b => {
+    xo.ctx.strokeStyle = b.at(0);
+    xo.ctx.lineWidth = 2;
+    xo.ctx.beginPath();
+    for (let x = 0; x <= xo.w; x += 4) {
+      const f = 20 * Math.pow(1000, x / xo.w);
+      const lo = (b.at(1) > 25 && f < b.at(1)) ? Math.pow(b.at(1) / f, 4) : 0;
+      const hi = (b.at(2) < 19000 && f > b.at(2)) ? Math.pow(f / b.at(2), 4) : 0;
+      const y = 6 + (Math.min(24, 10 * Math.log10(1 + lo + hi)) / 24) * (xo.h - 12);
+      if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
+    }
+    xo.ctx.stroke();
+  });
+  const bx = document.getElementById("d-active-flts");
+  if (bx) {
+    bx.textContent = "";
+    _realFlts.slice(0, 14).forEach(fl => {
+      const el = document.createElement("div");
+      el.style.cssText = "padding:3px 5px;background:#060a12;border:1px solid #1e293b;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cbd5e1;";
+      el.textContent = fl.name + (fl.freq ? " " + Math.round(fl.freq) + "Hz" : "") + (fl.gain ? " " + Number(fl.gain).toFixed(1) + "dB" : "");
+      bx.appendChild(el);
+    });
+  }
+}
