@@ -415,7 +415,7 @@ async function refreshDisplaySpatialBadge() {
   if (!badge) {
     badge = document.createElement("div");
     badge.id = "display-sp3d-badge";
-    badge.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;padding:4px 12px;border-radius:999px;font-family:monospace;font-size:0.75rem;font-weight:700;background:#0b1120;border:1px solid #334155;color:#cbd5e1;box-shadow:0 4px 14px rgba(0,0,0,0.5);";
+    badge.style.cssText = "position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:9999;padding:6px 16px;border-radius:8px;font-family:monospace;font-size:0.8rem;font-weight:700;letter-spacing:0.4px;background:rgba(15,23,42,0.92);border:1px solid #334155;color:#cbd5e1;box-shadow:0 6px 18px rgba(0,0,0,0.45);";
     document.body.appendChild(badge);
   }
   try {

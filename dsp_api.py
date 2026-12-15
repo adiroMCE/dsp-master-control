@@ -1429,6 +1429,32 @@ def api_pipeline_summary():
 
 _CHK_SAVED_PIPE = {}
 
+
+def _rebuild_default_pipe(cfg):
+    flts = cfg.setdefault("filters", {})
+    mixs = cfg.setdefault("mixers", {})
+    pipe = cfg.setdefault("pipeline", [])
+    pb_ch = int(((cfg.get("devices") or {}).get("playback") or {}).get("channels") or 6)
+    pipe.clear()
+    if pb_ch == 6 and "stereo_a_3vias" in mixs:
+        pipe.append({"type": "Mixer", "name": "stereo_a_3vias"})
+        ch_map = (
+            (0, ("corte_graves_lp", "ajuste_grave_L")),
+            (1, ("corte_graves_lp", "ajuste_grave_R")),
+            (2, ("corte_medios_hp", "corte_medios_lp", "ajuste_medio_L")),
+            (3, ("corte_medios_hp", "corte_medios_lp", "ajuste_medio_R")),
+            (4, ("corte_agudos_hp", "ajuste_agudo_L", "ganancia_seguridad_agudos")),
+            (5, ("corte_agudos_hp", "ajuste_agudo_R", "ganancia_seguridad_agudos")),
+        )
+        for ch_i, names in ch_map:
+            valid = [n for n in names if n in flts]
+            if valid:
+                pipe.append({"type": "Filter", "channels": list((ch_i,)), "names": valid})
+    else:
+        rows = [{"dest": i, "sources": [{"channel": 0 if (i % 2 == 0) else 1, "gain": 0.0, "inverted": False}]} for i in range(pb_ch)]
+        mixs["chk_restore_mix"] = {"channels": {"in": 2, "out": pb_ch}, "mapping": rows}
+        pipe.append({"type": "Mixer", "name": "chk_restore_mix"})
+
 @dsp_bp.route("/api/channel_check", methods=("POST",))
 def api_channel_check():
     import copy
