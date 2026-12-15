@@ -125,22 +125,38 @@ def append_post_stage(cfg, st, pipe):
         mode = st.get("mode", "off")
         comp = 1.5 if mode == "race" else (1.0 if mode == "ms" else (2.0 if mode == "conv2x2" else 0.0))
     bal = max(-1.5, min(1.5, float(st.get("bal_db", 0.0))))
-    gL = comp - (bal / 2.0)
-    gR = comp + (bal / 2.0)
+    gL, gR = comp - (bal / 2.0), comp + (bal / 2.0)
     flts = cfg.setdefault("filters", {})
     mixs = cfg.setdefault("mixers", {})
+
+    sp_items = []
+    for item in pipe:
+        nm = str(item.get("name", ""))
+        nms = [str(x) for x in (item.get("names") or ())]
+        if nm.startswith("sp3d_") or any(x.startswith("sp3d_") for x in nms):
+            sp_items.append(item)
+        else:
+            break
+    n_sp = len(sp_items)
+
     mixs["sp3d_keep_dry"] = {
         "channels": {"in": 2, "out": 4},
         "mapping": [{"dest": d, "sources": [{"channel": c, "gain": 0.0, "inverted": False}]} for d, c in ((0, 0), (1, 1), (2, 0), (3, 1))]
     }
-    mixs["sp3d_drop_dry"] = {
-        "channels": {"in": 4, "out": 4},
-        "mapping": [{"dest": d, "sources": [{"channel": d, "gain": 0.0, "inverted": False}]} for d in (0, 1, 2, 3)]
-    }
+    for item in sp_items:
+        if item.get("type") == "Mixer":
+            mx = mixs[item["name"]]
+            in_n = int(mx["channels"]["in"])
+            out_n = int(mx["channels"]["out"])
+            mx["channels"]["in"] = in_n + 2
+            mx["channels"]["out"] = out_n + 2
+            mx["mapping"].append({"dest": out_n, "sources": [{"channel": in_n, "gain": 0.0, "inverted": False}]})
+            mx["mapping"].append({"dest": out_n + 1, "sources": [{"channel": in_n + 1, "gain": 0.0, "inverted": False}]})
+
     if st.get("solo_side", False):
         m_out = [
-            {"dest": 0, "sources": [{"channel": 0, "gain": -6.02 + comp, "inverted": False}, {"channel": 1, "gain": -6.02 + comp, "inverted": True}]},
-            {"dest": 1, "sources": [{"channel": 0, "gain": -6.02 + comp, "inverted": False}, {"channel": 1, "gain": -6.02 + comp, "inverted": True}]}
+            {"dest": 0, "sources": [{"channel": 0, "gain": round(-6.02 + comp, 2), "inverted": False}, {"channel": 1, "gain": round(-6.02 + comp, 2), "inverted": True}]},
+            {"dest": 1, "sources": [{"channel": 0, "gain": round(-6.02 + comp, 2), "inverted": False}, {"channel": 1, "gain": round(-6.02 + comp, 2), "inverted": True}]}
         ]
     else:
         srcL = [{"channel": 0, "gain": round(db(wet) + gL, 2), "inverted": False}]
@@ -149,28 +165,11 @@ def append_post_stage(cfg, st, pipe):
             srcL.append({"channel": 2, "gain": round(db(dry) + gL, 2), "inverted": False})
             srcR.append({"channel": 3, "gain": round(db(dry) + gR, 2), "inverted": False})
         m_out = [{"dest": 0, "sources": srcL}, {"dest": 1, "sources": srcR}]
+
     mixs["sp3d_post_sum"] = {"channels": {"in": 4, "out": 2}, "mapping": m_out}
-    added = [{"type": "Mixer", "name": "sp3d_post_sum"}]
+    pipe.insert(0, {"type": "Mixer", "name": "sp3d_keep_dry"})
+    pipe.insert(n_sp + 1, {"type": "Mixer", "name": "sp3d_post_sum"})
     bms = max(-0.20, min(0.20, float(st.get("bal_ms", 0.0))))
     if abs(bms) >= 0.005:
         flts["sp3d_bal_delay"] = {"type": "Delay", "parameters": {"delay": round(abs(bms), 3), "unit": "ms", "subsample": True}}
-        ch_d = list((0,)) if bms > 0 else list((1,))
-        added.append({"type": "Filter", "channels": ch_d, "names": ["sp3d_bal_delay"]})
-    n_sp = 0
-    for item in pipe:
-        nm = str(item.get("name", ""))
-        nms = [str(x) for x in (item.get("names") or ())]
-        if nm.startswith("sp3d_") or any(x.startswith("sp3d_") for x in nms):
-            n_sp += 1
-        else:
-            break
-    if st.get("solo_side", False):
-        mixs["sp3d_post_sum"]["channels"]["in"] = 2
-        pipe.insert(n_sp, {"type": "Mixer", "name": "sp3d_post_sum"})
-        if len(added) > 1:
-            pipe.insert(n_sp + 1, added.pop())
-    else:
-        pipe.insert(0, {"type": "Mixer", "name": "sp3d_keep_dry"})
-        pipe.insert(n_sp + 1, {"type": "Mixer", "name": "sp3d_drop_dry"})
-        for off, stp in enumerate(added):
-            pipe.insert(n_sp + 2 + off, stp)
+        pipe.insert(n_sp + 2, {"type": "Filter", "channels": list((0,)) if bms > 0 else list((1,)), "names": ["sp3d_bal_delay"]})
