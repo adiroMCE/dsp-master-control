@@ -1359,6 +1359,8 @@ def api_pipeline_node():
                                 src_obj["inverted"] = bool(item.get("inverted"))
         else:
             return jsonify({"ok": False, "error": "Nodo no editable"})
+        if action == "stop" and "pipe" in _CHK_SAVED_PIPE:
+            pipe[:] = _CHK_SAVED_PIPE.pop("pipe")
         c.config.validate(cfg)
         c.config.set_active(cfg)
         return jsonify({"ok": True, "name": name})
@@ -1408,6 +1410,76 @@ def api_pipeline_summary():
             "spatial": sp,
             "filters_list": sorted(flts.keys())
         })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)})
+    finally:
+        c.disconnect()
+
+_CHK_SAVED_PIPE = {}
+
+@dsp_bp.route("/api/channel_check", methods=("POST",))
+def api_channel_check():
+    import copy
+    body = request.get_json(silent=True) or {}
+    action = str(body.get("action") or "stop")
+    ch = int(body.get("ch") or 0)
+    c = get_cdsp()
+    try:
+        cfg = c.config.active()
+        flts = cfg.setdefault("filters", {})
+        mixs = cfg.setdefault("mixers", {})
+        pipe = cfg.setdefault("pipeline", [])
+        for k in tuple(flts.keys()):
+            if k.startswith("chk_"):
+                del flts[k]
+        for k in tuple(mixs.keys()):
+            if k.startswith("chk_"):
+                del mixs[k]
+        pipe[:] = [
+            s for s in pipe
+            if not str(s.get("name", "")).startswith("chk_")
+            and not any(str(n).startswith("chk_") for n in (s.get("names") or ()))
+        ]
+        if action == "start":
+            if "pipe" not in _CHK_SAVED_PIPE:
+                _CHK_SAVED_PIPE["pipe"] = copy.deepcopy(pipe)
+            pb_ch = int(((cfg.get("devices") or {}).get("playback") or {}).get("channels") or 6)
+            if ch < 0 or ch >= pb_ch:
+                return jsonify({"ok": False, "error": "Canal fuera de rango activo"})
+            src_ch = 0 if (ch % 2 == 0) else 1
+            rows = []
+            for d in range(pb_ch):
+                if d == ch:
+                    rows.append({"dest": d, "sources": [{"channel": src_ch, "gain": -24.0, "inverted": False}]})
+                else:
+                    rows.append({"dest": d, "sources": [{"channel": src_ch, "gain": -90.0, "mute": True, "inverted": False}]})
+            mixs["chk_solo_mix"] = {"channels": {"in": 2, "out": pb_ch}, "mapping": rows}
+            flts["chk_pink"] = {"type": "Biquad", "parameters": {"type": "Lowshelf", "freq": 500.0, "slope": 6.0, "gain": -9.0}}
+            if pb_ch == 4:
+                is_high = ch >= 2
+                flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass" if is_high else "Lowpass", "freq": 2200.0 if is_high else 1800.0, "q": 0.707}}
+            elif pb_ch == 6:
+                if ch < 2:
+                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Lowpass", "freq": 300.0, "q": 0.707}}
+                elif ch < 4:
+                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 350.0, "q": 0.707}}
+                else:
+                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 2500.0, "q": 0.707}}
+            else:
+                if ch < 2:
+                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Lowpass", "freq": 100.0, "q": 0.707}}
+                elif ch < 4:
+                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 110.0, "q": 0.707}}
+                elif ch < 6:
+                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 450.0, "q": 0.707}}
+                else:
+                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 2800.0, "q": 0.707}}
+            pipe.clear()
+            pipe.append({"type": "Mixer", "name": "chk_solo_mix"})
+            pipe.append({"type": "Filter", "channels": list((ch,)), "names": ["chk_pink", "chk_band"]})
+        c.config.validate(cfg)
+        c.config.set_active(cfg)
+        return jsonify({"ok": True, "action": action, "ch": ch})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)})
     finally:

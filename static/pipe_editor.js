@@ -273,3 +273,44 @@ document.addEventListener("click", ev => {
   }
   openPipeNodeEditor(raw, card.getBoundingClientRect());
 });
+
+
+function mountChannelCheckBar() {
+  const board = document.getElementById("camilla-pipeline-board");
+  if (!board || document.getElementById("chk-out-bar")) return;
+  const bar = document.createElement("div");
+  bar.id = "chk-out-bar";
+  bar.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;padding:7px 9px;background:rgba(0,0,0,0.28);border:1px solid #1e293b;border-radius:8px;font-size:0.72rem;";
+  const lbl = document.createElement("span");
+  lbl.style.color = "#f59e0b";
+  lbl.style.fontWeight = "700";
+  lbl.textContent = "Test salidas (-24 dB):";
+  bar.appendChild(lbl);
+  const st = document.createElement("span");
+  st.style.cssText = "margin-left:6px;color:#94a3b8;";
+  for (let i = 0; i < 8; i++) {
+    const btn = document.createElement("button");
+    btn.className = "s-btn";
+    btn.style.cssText = "width:auto;padding:3px 8px;font-size:0.7rem;";
+    btn.textContent = "OUT " + (i + 1);
+    btn.onclick = async () => {
+      const r = await fetch("/api/channel_check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "start", ch: i})});
+      const d = await r.json();
+      st.textContent = d.ok ? ("Probando OUT " + (i + 1) + " en banda segura") : (d.error || "Fuera de rango");
+    };
+    bar.appendChild(btn);
+  }
+  const stopBtn = document.createElement("button");
+  stopBtn.className = "s-btn on";
+  stopBtn.style.cssText = "width:auto;padding:3px 10px;font-size:0.7rem;";
+  stopBtn.textContent = "PARAR PRUEBA";
+  stopBtn.onclick = async () => {
+    const r = await fetch("/api/channel_check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "stop"})});
+    const d = await r.json();
+    st.textContent = d.ok ? "Pipeline normal restaurado" : (d.error || "");
+  };
+  bar.appendChild(stopBtn);
+  bar.appendChild(st);
+  board.parentNode.insertBefore(bar, board);
+}
+document.addEventListener("DOMContentLoaded", mountChannelCheckBar);
