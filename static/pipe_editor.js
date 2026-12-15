@@ -483,20 +483,40 @@ if (window.location.pathname.includes("/display")) {
     setInterval(refreshDisplaySpatialBadge, 2000);
   });
 }
-const _rtaStyle = document.createElement("style");
-_rtaStyle.textContent = "#tab-sistema [style*='width'],#tab-sistema .vu-fill,#tab-sistema .meter-fill{transition:none!important}";
-document.head.appendChild(_rtaStyle);
+
+function mountSaveYamlBtn() {
+  const grp = document.getElementById("pipe-hdr-actions");
+  if (!grp || document.getElementById("pipe-save-yaml-btn")) return;
+  const b = document.createElement("button");
+  b.id = "pipe-save-yaml-btn";
+  b.className = "s-btn";
+  b.style.cssText = "width:auto;padding:5px 10px;font-size:0.72rem;border-color:#10b981;color:#10b981;white-space:nowrap;";
+  b.textContent = "Fijar YAML";
+  b.title = "Guarda la configuracion activa actual en el YAML de arranque de CamillaDSP";
+  b.onclick = async () => {
+    const r = await fetch("/api/pipeline/save_yaml", {method: "POST"});
+    const d = await r.json();
+    b.textContent = d.ok ? "YAML guardado" : "Error YAML";
+    setTimeout(() => { b.textContent = "Fijar YAML"; }, 1800);
+  };
+  grp.insertBefore(b, grp.firstChild);
+}
+document.addEventListener("DOMContentLoaded", () => { setTimeout(mountSaveYamlBtn, 180); });
+
+const _fastVuCss = document.createElement("style");
+_fastVuCss.textContent = ".meter-fill{transition:none!important}";
+document.head.appendChild(_fastVuCss);
 setInterval(async () => {
   const sec = document.getElementById("tab-sistema");
   if (!sec || !sec.classList.contains("active")) return;
   try {
     const s = await (await fetch("/api/status")).json();
     const rms = s.pb_rms || [];
-    sec.querySelectorAll(".vu-fill,.meter-fill,[data-vu-ch]").forEach((el, i) => {
-      const ch = Number(el.getAttribute("data-vu-ch") ?? i);
-      const db = Number(rms.at(ch) ?? -60);
-      const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
-      el.style.width = pct.toFixed(1) + "%";
-    });
+    for (let i = 0; i < rms.length; i++) {
+      const el = document.getElementById("m" + i);
+      if (!el) continue;
+      const pct = Math.max(2, Math.min(100, ((Number(rms.at(i)) + 60) / 60) * 100));
+      el.style.height = pct.toFixed(1) + "%";
+    }
   } catch (e) {}
 }, 120);
