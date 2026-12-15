@@ -99,16 +99,13 @@ async function tickPipe() {
     const pv = document.getElementById("d-signal-pipe");
     if (pv && sm.ok) {
       pv.textContent = "";
-      addPipeV(pv, "lossless", "Origen: Roon / ALSA (" + sm.samplerate_khz + " kHz)");
-      addPipeV(pv, "lossless", "PCM " + sm.cap_fmt + " -> 64-bit Float");
-      const chs = (ins && ins.channels) || [];
-      chs.forEach(c => {
-        (c.blocks || []).forEach(b => {
-          addPipeV(pv, "detail", "Ch" + c.ch + " " + b.title + " " + (b.lines || []).join(" "));
-        });
-      });
-      addPipeV(pv, "", "Volumen: " + sm.volume_db + " dB | Clip: " + sm.clipped);
-      addPipeV(pv, "lossless", "Salida: " + sm.pb_dev + " (" + sm.pb_ch + "ch)");
+      addPipeV(pv, "lossless", "Origen Digital: Roon / ALSA (" + sm.samplerate_khz + " kHz / " + sm.cap_fmt + " / " + sm.cap_ch + "ch)");
+      addPipeV(pv, "lossless", "Conversion: " + sm.cap_fmt + " PCM a 64-bit Float");
+      addPipeV(pv, "", "Divisor Activo (" + sm.vias + " Vias): Linkwitz-Riley " + sm.pb_ch + "ch");
+      addPipeV(pv, "", "EQ y Convolucion: " + sm.filter_count + " filtros | FIR: " + sm.fir_label);
+      addPipeV(pv, "", "Volumen Maestro: " + sm.volume_db + " dB | Clipped: " + sm.clipped);
+      addPipeV(pv, "lossless", "Conversion: 64-bit Float a " + sm.pb_fmt + " PCM");
+      addPipeV(pv, "lossless", "Salida DAC: " + sm.pb_dev + " (" + sm.pb_ch + "ch / " + sm.pb_fmt + ")");
     }
     drawBars("d-rta-left", null, "#38bdf8", -60, 0);
     drawBars("d-rta-right", null, "#38bdf8", -60, 0);

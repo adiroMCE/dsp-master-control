@@ -62,25 +62,7 @@ html,body{height:100vh;width:100vw;overflow:hidden;background:#060a12;color:#e2e
       <div class="meta-cell"><span>Salida DAC</span><b id="d-dac">DAC8x</b></div>
     </div>
   </div>
-<section class="col">
-  <div id="display-sp3d-badge" style="padding:5px 10px;border-radius:7px;font-family:monospace;font-size:.71rem;font-weight:700;background:#060a12;border:1px solid #334155;color:#cbd5e1">ESCENA: OFF</div>
-  <div class="lbl" style="color:#38bdf8;margin:0">Ruta de la Senal (64-bit) y Pipeline Vertical</div>
-  <div id="d-signal-pipe" class="pipe-v"></div>
-</section>
-<section class="col">
-  <div class="r-hdr">
-    <div class="panel" style="display:flex;flex-direction:column;justify-content:center">
-      <div class="lbl">Volumen Maestro</div>
-      <div id="d-vol" class="vol-num">0.0 dB</div>
-    </div>
-    <div class="meta-grid">
-      <div class="meta-cell"><span>Motor / Reloj</span><b id="d-sr">96 kHz / 64b</b></div>
-      <div class="meta-cell"><span>CPU / Temp</span><b id="d-cpu">- / -</b></div>
-      <div class="meta-cell"><span>Perfil FIR</span><b id="d-fir">Bypass / IIR</b></div>
-      <div class="meta-cell"><span>Salida DAC</span><b id="d-dac">DAC8x</b></div>
-    </div>
-  </div>
-  <div class="r-charts">
+<div class="r-charts">
     <div class="c-box"><div class="lbl">Analizador de Espectro</div><canvas id="d-rta-right"></canvas></div>
     <div class="c-box"><div class="lbl">Salida Canales (dBFS)</div><canvas id="d-ch-out"></canvas></div>
     <div class="c-box"><div class="lbl">Filtros EQ</div><canvas id="d-eq-curve"></canvas></div>
