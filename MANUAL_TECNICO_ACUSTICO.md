@@ -159,3 +159,16 @@
 * **Edicion de filtros y mezcladores:** Permite regular freq, gain, q, delay y subsample en filtros, asi como ganancia (dB), Mute (M) e inversion de polaridad (Inv) por ruta Out <- In en mezcladores.
 * **Casilla Input (Ruta de la senal 64-bit):** Abre la auditoria vertical desde Roon / HQPlayer NAA y ALSA Loopback hasta la conversion a 64-bit Float, divisor activo, ecualizacion/FIR, volumen maestro y salida DAC.
 * **Casilla Output (Resumen de ajustes activos):** Resume topologia, dispositivo de salida, volumen, mute, clipped samples, estado de D) Escena (modo, Dry/Wet, Auto-Gain, balance dB/ms y Solo Side) y lista de filtros cargados.
+
+### 10.1. Verificador Fisico Seguro de Canales (OUT 1 a OUT 8)
+* **Proposito:** Comprobar una manguera DB25 a 8 XLR (norma Tascam en el HiFiBerry Studio DAC8x) antes de dar nivel real a las etapas, evitando enviar graves a un tweeter o cruzar L y R.
+* **Funcionamiento interno:** Al pulsar OUT 1..OUT 8, el servidor guarda el pipeline activo en memoria, silencia las demas salidas y deja activa unicamente la salida elegida a -24 dB con filtro de proteccion segun la topologia activa (2V, 3V o 4V). Al pulsar PARAR PRUEBA restaura el pipeline original intacto.
+
+### 10.2. Comparador Instantaneo A/B con Volumen Igualado (A/B: A, ->B y Barra espaciadora)
+1. **Fijar referencia en B:** Con el sonido base que te gusta, pulsa ->B. El boton muestra B OK durante un segundo tras copiar la configuracion completa de CamillaDSP en la ranura B.
+2. **Probar cambios en A:** Modifica un filtro o mezclador desde el popover flotante de PIPELINE, el crossover o D) Escena; esa variante queda en la ranura activa A.
+3. **Conmutar sin salto de volumen:** Pulsa A/B: A o pulsa la Barra espaciadora (desactivada automaticamente cuando el foco esta en un input, textarea o select). El motor guarda el estado actual en su ranura, carga el contrario, lo valida contra CamillaDSP y vuelve a fijar exactamente el mismo volumen maestro en dB para comparar timbre y escena sin engano de sonoridad.
+
+### 10.3. Pila Deshacer de los Ultimos 10 Cambios (Deshacer (N))
+* **Proposito:** Revertir al instante un tecleo accidental en el popover flotante de PIPELINE (por ejemplo 50 Hz en lugar de 5000 Hz en un paso alto de agudos).
+* **Funcionamiento interno:** Cada POST /api/pipeline/node guarda una copia profunda de la configuracion previa antes de activar la nueva (conservando los ultimos 10 pasos). Pulsar Deshacer (N) extrae la ultima instantanea, la valida con CamillaDSP, la reactiva y actualiza el tablero.

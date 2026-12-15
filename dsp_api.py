@@ -1313,6 +1313,16 @@ def api_spatial3d():
     wavs = sorted(p.name for p in SP_DIR.glob("*.wav"))
     return jsonify({"ok": True, "state": st, "wavs": wavs})
 
+
+_PIPE_UNDO_STACK = ()
+_PIPE_UNDO_LIST = []
+
+def push_pipe_undo(cfg_obj):
+    import copy
+    _PIPE_UNDO_LIST.append(copy.deepcopy(cfg_obj))
+    while len(_PIPE_UNDO_LIST) > 10:
+        _PIPE_UNDO_LIST.pop(0)
+
 @dsp_bp.route("/api/pipeline/node", methods=("GET", "POST"))
 def api_pipeline_node():
     c = get_cdsp()
@@ -1361,9 +1371,11 @@ def api_pipeline_node():
             return jsonify({"ok": False, "error": "Nodo no editable"})
         if action == "stop" and "pipe" in _CHK_SAVED_PIPE:
             pipe[:] = _CHK_SAVED_PIPE.pop("pipe")
+        prev_cfg = c.config.active()
         c.config.validate(cfg)
+        push_pipe_undo(prev_cfg)
         c.config.set_active(cfg)
-        return jsonify({"ok": True, "name": name})
+        return jsonify({"ok": True, "name": name, "undo_count": len(_PIPE_UNDO_LIST)})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)})
     finally:
@@ -1513,5 +1525,23 @@ def api_ab_compare():
         return jsonify({"ok": True, "active": nxt, "vol_db": round(vol, 1)})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)})
+    finally:
+        c.disconnect()
+
+
+@dsp_bp.route("/api/pipeline/undo", methods=("GET", "POST"))
+def api_pipeline_undo():
+    if request.method == "GET":
+        return jsonify({"ok": True, "count": len(_PIPE_UNDO_LIST)})
+    if not _PIPE_UNDO_LIST:
+        return jsonify({"ok": False, "error": "No hay cambios previos en la pila", "count": 0})
+    c = get_cdsp()
+    try:
+        prev_cfg = _PIPE_UNDO_LIST.pop()
+        c.config.validate(prev_cfg)
+        c.config.set_active(prev_cfg)
+        return jsonify({"ok": True, "count": len(_PIPE_UNDO_LIST)})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc), "count": len(_PIPE_UNDO_LIST)})
     finally:
         c.disconnect()

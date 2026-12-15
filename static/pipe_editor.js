@@ -358,3 +358,40 @@ document.addEventListener("keydown", ev => {
   ev.preventDefault();
   abBtn.click();
 });
+
+
+async function refreshUndoLabel() {
+  const b = document.getElementById("pipe-undo-btn");
+  if (!b) return;
+  try {
+    const r = await fetch("/api/pipeline/undo");
+    const d = await r.json();
+    if (d.ok) b.textContent = "Deshacer (" + (d.count || 0) + ")";
+  } catch (e) {}
+}
+
+function mountPipeUndoBtn() {
+  const bar = document.getElementById("chk-out-bar");
+  if (!bar || document.getElementById("pipe-undo-btn")) return;
+  const uBtn = document.createElement("button");
+  uBtn.id = "pipe-undo-btn";
+  uBtn.className = "s-btn";
+  uBtn.style.cssText = "width:auto;padding:3px 9px;font-size:0.7rem;border-color:#38bdf8;color:#38bdf8;";
+  uBtn.textContent = "Deshacer (0)";
+  uBtn.title = "Revertir el ultimo cambio aplicado desde el popover de PIPELINE (hasta 10 pasos)";
+  uBtn.onclick = async () => {
+    const r = await fetch("/api/pipeline/undo", {method: "POST"});
+    const d = await r.json();
+    uBtn.textContent = "Deshacer (" + (d.count || 0) + ")";
+    if (d.ok && typeof loadCamillaInspector === "function") loadCamillaInspector();
+  };
+  bar.appendChild(uBtn);
+  refreshUndoLabel();
+}
+
+document.addEventListener("DOMContentLoaded", () => { setTimeout(mountPipeUndoBtn, 120); });
+document.addEventListener("click", ev => {
+  if (ev.target && ev.target.textContent === "Aplicar") {
+    setTimeout(refreshUndoLabel, 250);
+  }
+});
