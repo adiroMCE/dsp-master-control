@@ -90,9 +90,9 @@
 <body>
 <header>
   <div class="tabs">
-    <button class="tab-btn focusable active" onclick="openTab('escucha',this)">1. ESCUCHA</button>
-    <button class="tab-btn focusable" onclick="openTab('sistema',this)">2. RUTEO / VIAS</button>
-    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">3. AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">4. ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">5. CROSSOVER</button><button class="tab-btn" onclick="openTab('roomeq', this); drawRoomEqChart(); refreshUsbMics();">6. ROOM EQ</button><button class="tab-btn" onclick="openTab('monpro', this); initMonProTab();">7. MONITOR PRO</button><button class="tab-btn" onclick="openTab('dynpro', this); loadDynamics(); setTimeout(() => { if(typeof drawDynamicsCharts==='function') drawDynamicsCharts(); }, 60);">8. DINAMICA PRO</button><button class="tab-btn" onclick="openTab('config', this); renderDriverLimits(); renderFullManualInConfig('roomeq');">9. CONFIG</button>
+    <button class="tab-btn focusable active" onclick="openTab('escucha',this)">ESCUCHA</button>
+    <button class="tab-btn focusable" onclick="openTab('sistema',this)">RUTEO / VIAS</button>
+    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">CROSSOVER</button><button class="tab-btn" onclick="openTab('roomeq', this); drawRoomEqChart(); refreshUsbMics();">ROOM EQ</button><button class="tab-btn" onclick="openTab('monpro', this); initMonProTab();">MONITOR PRO</button><button class="tab-btn" onclick="openTab('dynpro', this); loadDynamics(); setTimeout(() => { if(typeof drawDynamicsCharts==='function') drawDynamicsCharts(); }, 60);">DINAMICA PRO</button><button class="tab-btn" onclick="openTab('pipeline', this); if(typeof loadCamillaInspector==='function') loadCamillaInspector();">PIPELINE</button><button class="tab-btn" onclick="openTab('config', this); renderDriverLimits(); renderFullManualInConfig('roomeq');">CONFIG</button>
   </div>
   <div style="display:flex;align-items:center;gap:16px;">
     <div class="telemetry" id="telemetry" style="white-space:nowrap;font-size:0.74rem;flex-shrink:0;">DSP: --</div>
@@ -529,16 +529,7 @@
   </section>
 
   <section id="tab-config" class="tab-content" style="overflow-y:auto;max-height:calc(100vh - 64px);padding-bottom:28px;">
-                  <div class="card" style="border-left:4px solid #10b981;margin-bottom:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <div>
-            <h2 style="color:#10b981;margin:0;">🔀 Pipeline Visual por Canal (Flujo Activo CamillaDSP)</h2>
-            <span style="font-size:0.78rem;color:var(--muted);">Diagrama en tiempo real por cada salida (FIR, Crossover, EQ, Add-ins DAW, Ganancia y Retardo).</span>
-          </div>
-          <button class="s-btn on" style="width:auto;padding:6px 14px;" onclick="loadCamillaInspector()">↻ Actualizar Pipeline</button>
-        </div>
-        <div id="camilla-pipeline-board" style="display:flex;flex-direction:column;gap:8px;overflow-x:auto;padding-bottom:6px;"></div>
-      </div>
+                  
 
       <div class="card" style="border-left:4px solid #c084fc;margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
