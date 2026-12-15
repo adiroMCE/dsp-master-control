@@ -93,6 +93,9 @@ async function fastTick() {
     for (let i = 0; i < 32; i++) sp.push(lv - Math.abs(i - 9) * 0.7 + Math.sin(Date.now() / 120 + i * 0.9) * 4);
     drawBars("d-rta-right", sp, "#38bdf8", -60, 0);
     drawBars("d-ch-out", s.pb_rms, VIA_COLS, -60, 0);
+    _specHist.push(sp.slice(0, 24));
+    while (_specHist.length > 48) _specHist.shift();
+    paintRealXover();
   } catch (e) {}
 }
 async function slowTick() {
@@ -337,5 +340,26 @@ function paintRealXover() {
     if (!fl || !fl.freq) return;
     const x = (Math.log10(fl.freq / 20) / 3) * xo.w;
     xo.ctx.fillText(Math.round(fl.freq) + "Hz LR" + (fl.order || 4), Math.max(4, Math.min(xo.w - 64, x - 22)), xo.h - 3);
+  });
+}
+const _specHist = [];
+function paintRealXover() {
+  const c = document.getElementById("d-xover-curve");
+  if (!c) return;
+  const w = c.clientWidth || 260, h = c.clientHeight || 80;
+  if (c.width !== w) c.width = w;
+  if (c.height !== h) c.height = h;
+  const ctx = c.getContext("2d");
+  const rows = _specHist.length;
+  if (!rows) return;
+  const cw = Math.max(2, w / 48);
+  _specHist.forEach((col, xi) => {
+    const x = w - (rows - xi) * cw;
+    const bh = h / col.length;
+    col.forEach((db, bi) => {
+      const n = Math.max(0, Math.min(1, (db + 60) / 55));
+      ctx.fillStyle = "hsl(" + Math.round(230 - n * 195) + ",90%," + Math.round(10 + n * 52) + "%)";
+      ctx.fillRect(x, h - (bi + 1) * bh, cw + 0.5, bh + 0.5);
+    });
   });
 }
