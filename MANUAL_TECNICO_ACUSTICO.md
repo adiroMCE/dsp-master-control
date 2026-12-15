@@ -12,6 +12,13 @@
 2. **Arquitectura ALSA Loopback de Latencia Cero (`snd-aloop`):**
    * Roon Bridge o HQPlayer entregan el flujo PCM en el dispositivo virtual de reproducción `hw:Loopback,0,0` y CamillaDSP captura exactamente las mismas muestras desde `hw:Loopback,1,0` sin mezcladores del sistema operativo ni resamplers ocultos.
 
+### Notas tecnicas extendidas (Solapa 1. ESCUCHA y Telemetria)
+* **Telemetria superior con topologia activa:** La barra superior informa en tiempo real del estado del motor, las vias activas (2V, 3V o 4V), la frecuencia de muestreo (96 kHz), la carga de CPU y la temperatura del SoC.
+* **Visor central de 3 modos con ocultacion dinamica del RTA:** Alterna entre Goniometro + RTA, Altavoces personalizados L/R con 20 LEDs verticales por canal y Portada + Contraportada HD. Al elegir Altavoces o Portada se oculta #rtaCanvas para aprovechar toda la altura vertical de la tarjeta.
+* **Resena elastica y enlaces de consulta directa:** La caja editorial crece hasta llenar el alto libre de la columna izquierda y solo muestra barra de desplazamiento cuando el texto supera ese espacio. Exige coincidencia del apellido del artista en Wikipedia (evitando recopilatorios homonimos) y enlaza directamente a Wikipedia, Discogs, AllMusic y MusicBrainz.
+* **Ruta de Senal (Signal Path) y Auto-Headroom:** CamillaDSP trabaja internamente en coma flotante de 64 bits (float64), por lo que encadenar filtros y add-ins no pierde resolucion matematica; solo degradan la salida el recorte digital por encima de 0.0 dBFS o la falta de CPU. Auto-Headroom mide el pico por pista (reiniciando al cambiar de tema) y atenua -1.5 dB si supera -0.5 dBFS.
+
+
 ---
 
 ## Capítulo 2. Integración Híbrida con Roon, HQPlayer y Okto DAC8 Pro (Límites más allá de 96 kHz)
@@ -25,6 +32,11 @@
    * **Filtros FIR (Convolución de Fase Lineal):** Al duplicar la frecuencia de 96 kHz a 192 kHz se necesita el **doble de taps** para mantener la misma resolución en graves (ej. de 8.192 a 16.384 taps) y el doble de velocidad de cálculo (~4× de consumo de CPU en 6–8 canales). Además, un archivo `.wav` de impulso FIR generado a 96 kHz **no es intercambiable** con 192 kHz.
    * **Punto dulce de ingeniería:** **96 kHz / 32-bit** ofrece el equilibrio óptimo entre pureza temporal, longitud de filtros FIR multicanal y holgura térmica/CPU (~5–8%) en Raspberry Pi con los 8 canales del Okto DAC8 Pro.
 
+### Notas tecnicas extendidas (Solapa 2. RUTEO / VIAS y Alineacion)
+* **Escalado dinamico por topologia (2V / 3V / 4V):** Al cambiar el numero de vias en 9. CONFIG, tanto /api/status como buildAlignBoard() adaptan sus indices y filas a stripNames.length (4 canales en 2V, 6 en 3V y 8 en 4V), evitando errores de indice fuera de rango (list index out of range) cuando no existen canales de medios o subgraves.
+* **Alineacion temporal e inversion de polaridad:** Cada via ajusta su retardo en pasos de 0.05 ms (equivalentes a 1.715 cm en aire a 343 m/s) y conmuta la polaridad (0 / 180 grados) para sumar en fase en el punto de cruce acustico.
+
+
 ---
 
 ## Capítulo 3. Divisores de Frecuencia Activos (Solapa 2: CROSSOVER 3 VIAS)
@@ -32,12 +44,22 @@
 * **Topología Linkwitz-Riley (LR24 / LR48 dB/oct):** Dos filtros Butterworth en cascada producen una caída de `-6 dB` en la frecuencia de cruce y **0° de diferencia de fase relativa** entre vías adyacentes, garantizando una respuesta en potencia plana en el eje de escucha.
 * **Alineación Temporal (Delay en ms / mm):** Compensa el desplazamiento físico entre el centro acústico del tweeter, el medio y el woofer (`1 ms ≈ 34,3 cm` a 20 °C).
 
+### Notas tecnicas extendidas (Solapa 3. AJUSTE FINO y PEQ por Via)
+* **Orden visual automatico por frecuencia ascendente (Fc):** En renderStudioBands() las tarjetas de filtro se ordenan de izquierda a derecha de menor a mayor frecuencia (a.freq - b.freq) conservando su indice real de edicion y color para no alterar el filtro seleccionado al modificar ganancia o Q.
+* **Conservacion de filtros al cambiar plantilla de vias:** Al pasar de 3 vias a 2 vias se carga una configuracion limpia de 4 canales sin filtros PEQ previos; para recuperar un ajuste anterior basta volver a 3 vias o cargar la memoria guardada (A, B, C o D) en 7. MONITOR PRO.
+
+
 ---
 
 ## Capítulo 4. Ecualización IIR vs. Convolución FIR y Calibración de Sala (Solapas 3, 4, 5 y 6)
 * **Filtros IIR (Biquads — Solapa 3):** Mínima latencia, ideales para corregir modos propios de la sala por debajo de la frecuencia de Schroeder (~200–300 Hz) donde el recinto se comporta como fase mínima.
 * **Convolución FIR (Fase Lineal — Solapa 4):** Permite corregir magnitud y fase de forma independiente sin introducir rotación de fase en los cruces.
 * **Medición Acústica REW + UMIK-1 (Solapa 5) y Modos de Sala (Solapa 6):** Barrido logarítmico de 20 Hz a 24 kHz, cálculo de modos axiales (`f = c / 2L`), tiempo de reverberación `RT60` y regla del 38% para el punto de escucha.
+
+### Notas tecnicas extendidas (Solapa 4. ANALIZADOR + EQ)
+* **Doble modo Parametrico / Grafico de 30 bandas:** Permite alternar entre filtros biquad parametricos (Peaking, Lowshelf, Highshelf, Lowpass y Highpass con Fc, ganancia y Q libres) y ecualizacion grafica de tercio de octava con puesta a plano (0 dB) en un clic.
+* **Correlacion de fase y lectura en vivo:** La barra de correlacion (-1 a +1) situada bajo los vumetros por via y encima de los 8 perfiles FIR detecta inversiones de polaridad o excesos de contenido lateral (L - R) antes de aplicar correcciones agresivas.
+
 
 ---
 
@@ -53,6 +75,11 @@
    * **Crossfeed Binaural / Auriculares:** Mezcla cruzada filtrada y retardada entre canales L/R para naturalizar escuchas con separación extrema.
    * **Tilt EQ & Excitador de Aire (12 kHz Pultec):** Inclinación tonal de un solo mando (`-6.0 dB` Cálido a `+6.0 dB` Brillante alrededor de 1 kHz) + realce sedoso de aire en `12 kHz`.
 
+### Notas tecnicas extendidas (Solapa 5. CROSSOVER y Perfiles FIR)
+* **Topologias Linkwitz-Riley de 2, 3 y 4 vias (4, 6 u 8 canales):** En cajas de 2 vias con trompeta superior (mayor directividad), el cruce acustico controla la dispersion fuera de eje y facilita despues la cancelacion de diafonia (RACE/XTC) al reducir reflexiones laterales tempranas.
+* **Convolucion FIR de fase lineal (.wav):** Las 8 ranuras rapidas de Perfiles FIR en 1. ESCUCHA cargan impulsos .wav a la frecuencia maestra (96 kHz) manteniendo margen de seguridad (headroom) frente a picos intermuestra antes de atacar el DAC multicanal.
+
+
 ---
 
 ## Capítulo 6. Protocolo de Puesta en Marcha Segura con Okto DAC8 Pro (Solapa 9: CONFIG)
@@ -60,12 +87,22 @@
 2. Verificar en **9. CONFIG** o mediante `aplay -l` el identificador ALSA (`hw:DAC8PRO,0`).
 3. Confirmar en **2. CROSSOVER 3 VIAS** que los filtros paso alto de los tweeters (`Ch 1–2`) y paso banda de los medios (`Ch 3–4`) están activos antes de subir el volumen maestro desde `-40 dB`.
 
+### Notas tecnicas extendidas (Solapa 6. ROOM EQ y Calibracion UMIK-1)
+* **Fichero de calibracion del microfono UMIK-1 (.txt / .cal):** Compensa la respuesta en frecuencia del microfono USB (curva de 0 grados para eje directo y 90 grados para medicion vertical en sala) antes de calcular filtros de correccion modal.
+* **Biblioteca PEQ por driver/canal e importador REW:** Permite importar filtros parametricos exportados desde REW y guardar curvas independientes por transductor o via, conservando margen negativo en los realces para no saturar por encima de 0.0 dBFS.
+
+
 ---
 
 ## Capítulo 7. Auditoría Visual del Pipeline, Skins y Biblioteca PEQ por Driver (Solapas 3 y 9)
 * **Pipeline Visual por Canal (Solapa 9. CONFIG):** Representación gráfica en serie (`INPUT ➔ MIXER ➔ Crossover ➔ PEQ ➔ FIR ➔ Add-ins DAW ➔ OUTPUT`) para cada canal físico del Okto DAC8 Pro (`Channel 0` a `Channel 5/7`), junto con el inspector en vivo de búferes ALSA, *rate adjust*, muestras saturadas (*clipped*) y exportación YAML.
 * **Biblioteca de Curvas PEQ por Driver y Canal (Multivía):**
   * Permite guardar curvas personalizadas directamente desde el **Ecualizador Paramétrico** (`Guardar Curva`), importar ficheros `ParametricEQ.txt` exportados desde **REW (Room EQ Wizard)** y asignar una curva predeterminada independiente para cada vía física (`OUT 1 GR L` a `OUT 6 AG R`), ideal para calibrar transductores individuales en sistemas activos multiamplificados.
+
+### Notas tecnicas extendidas (Solapa 7. MONITOR PRO y Memorias A-D)
+* **Comparacion A/B/C/D y recuperacion de topologia:** Las memorias guardan el estado completo de CamillaDSP (mezclador de vias, filtros IIR/FIR, retardos y ganancias), permitiendo alternar entre ajustes distintos o recuperar una configuracion completa de 3 vias tras probar una plantilla limpia de 2 vias.
+* **Matriz de ruteo dinamica en 8. DINAMICA PRO:** En la sub-pestana C) Matriz Ruteo por Via, getWaysColumnsForMatrix() adapta automaticamente las columnas entre Global Estereo + Woofers/Agudos (2V), Woofers/Medios/Tweeters (3V) y Subwoofers/Woofers/Medios/Tweeters (4V).
+
 
 ---
 
