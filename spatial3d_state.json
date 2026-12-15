@@ -1,5 +1,5 @@
 {
-  "mode": "race",
+  "mode": "off",
   "direct_db": -1,
   "cancel_db": -6,
   "delay_ms": 0.16,
@@ -14,5 +14,10 @@
   "wav_lr": "",
   "wav_rl": "",
   "wav_rr": "",
-  "conv_gain_db": -2
+  "conv_gain_db": -2,
+  "wet_pct": 100,
+  "solo_side": false,
+  "auto_gain": true,
+  "bal_db": 0,
+  "bal_ms": 0
 }

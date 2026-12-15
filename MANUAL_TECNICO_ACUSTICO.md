@@ -85,3 +85,20 @@
 * **Pantalla Informativa HDMI (`/display`) y Hardware Raspberry Pi 5 + HiFiBerry Studio DAC8x:**
   * La ruta **`http://<IP>:5000/display`** ofrece una interfaz pasiva de 3 columnas (Carátula + Reseña con auto-scroll, Altavoces + LEDs + Ruta de Señal, y Volumen + Reloj + Vúmetros por vía) diseñada para salidas HDMI en modo kiosko.
   * El script **`install_pi5_studio_dac8x.sh`** automatiza la instalación en una **Raspberry Pi 5** con tarjeta **HiFiBerry Studio DAC8x (salida balanceada DB25 estándar Tascam)** y **HQPlayer NAA**.
+
+
+---
+
+## Capitulo 9. Escena Espacial Estereo (Solapa 8. Dinamica Pro -> D) Escena)
+* **Ubicacion en la cadena:** Se inserta en el bus estereo previo al divisor de vias (Pre-Xover) y devuelve siempre 2 canales hacia el crossover activo.
+* **Modos conmutables:**
+  1. **OFF (Bypass):** Elimina las etapas sp3d_ del pipeline activo.
+  2. **RACE / XTC 3D:** Cancelacion de diafonia con ramas cruzadas retardadas (Delay submuestra en ms), filtradas (Highpass y Lowpass), atenuadas e invertibles en fase.
+  3. **Mid/Side Panoramico:** Matriz de codificacion/decodificacion Mid (L+R) y Side (L-R) con filtro paso alto Mono-Bass en Side.
+  4. **Convolucion 2x2 True Stereo:** Matriz cruzada con archivos .wav (L->L, R->R, R->L y L->R) almacenados en /home/diro/camilladsp/fir/spatial/ y control de headroom.
+* **Controles maestros y utilidades:**
+  * **Mezcla Dry/Wet (0 % a 100 %):** Propaga los canales Dry en paralelo por los mezcladores sp3d_ para dosificar la mezcla con la senal original.
+  * **Solo Side (L - R):** Monitoriza unicamente la diferencia espacial para ajustar el corte Mono-Bass Side HP y la anchura.
+  * **Auto-Gain:** Compensa nivel percibido (+1.5 dB en RACE, +1.0 dB en Mid/Side y +2.0 dB en Convolucion 2x2).
+  * **Balance Foco (dB y ms):** Micro-ajuste de foco central (+-1.5 dB y +-0.20 ms submuestra).
+  * **Presets y calculadora geometrica:** Ajustes rapidos (Vocal / Acustico, Jazz / Directo, Orquesta / Sala y Estereo Antiguo) y calculo de retardo en ms a partir de la separacion entre cajas y la distancia al oyente en cm.
