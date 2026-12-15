@@ -2334,8 +2334,7 @@ async function loadCamillaInspector() {
         const blocksHtml = (chObj.blocks || []).map(b => {
           const col = PIPE_COLORS[b.kind] || "#334155";
           const lns = (b.lines || []).map(x => `<div style="font-size:0.68rem;color:#cbd5e1;white-space:nowrap;">${x}</div>`).join("");
-          const safeNm = String(b.title || "").replace(/'/g, "");
-          return `<div onclick="openPipeNodeEditor('${safeNm}')" title="Pulsar para editar parametros" style="cursor:pointer;min-width:105px;background:#0b1120;border:1px solid ${col};border-top:3px solid ${col};border-radius:6px;padding:6px 8px;flex-shrink:0;">
+          return `<div style="min-width:105px;background:#0b1120;border:1px solid ${col};border-top:3px solid ${col};border-radius:6px;padding:6px 8px;flex-shrink:0;">
             <div style="font-size:0.72rem;font-weight:700;color:#f8fafc;margin-bottom:3px;white-space:nowrap;">${b.title}</div>${lns}</div>`;
         }).join(`<div style="color:#475569;font-weight:bold;align-self:center;">➔</div>`);
         return `<div style="display:flex;align-items:stretch;gap:6px;background:rgba(0,0,0,0.28);padding:6px;border-radius:8px;border:1px solid #1e293b;">
@@ -3115,82 +3114,4 @@ function calcSpGeom() {
   saveSp3d();
   const msg = document.getElementById("sp3d-msg");
   if (msg) msg.innerText = "Retardo geometrico calculado: " + rounded + " ms";
-}
-
-
-async function openPipeNodeEditor(name) {
-  const board = document.getElementById("camilla-pipeline-board");
-  if (!board || !name) return;
-  let box = document.getElementById("pipe-node-editor");
-  if (!box) {
-    box = document.createElement("div");
-    box.id = "pipe-node-editor";
-    box.style.cssText = "margin-top:10px;padding:10px 12px;background:#0b1120;border:1px solid #38bdf8;border-radius:8px;font-size:0.76rem;";
-    board.parentNode.appendChild(box);
-  }
-  const r = await fetch("/api/pipeline/node?name=" + encodeURIComponent(name));
-  const d = await r.json();
-  if (!d.ok) {
-    box.innerHTML = '<span style="color:#94a3b8;">Bloque informativo: ' + name + '</span>';
-    return;
-  }
-  if (d.kind === "filter") {
-    const params = (d.data && d.data.parameters) || {};
-    const fields = Object.keys(params).map(k => {
-      const v = params[k];
-      if (typeof v === "boolean") {
-        return '<label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" data-pk="' + k + '"' + (v ? " checked" : "") + '> ' + k + '</label>';
-      }
-      if (typeof v === "number") {
-        return '<label style="display:flex;flex-direction:column;gap:2px;">' + k + '<input type="number" step="any" data-pk="' + k + '" value="' + v + '" style="width:92px;background:#030712;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:3px 5px;"></label>';
-      }
-      return "";
-    }).join("");
-    box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong style="color:#38bdf8;">Filtro: ' + name + '</strong><button class="s-btn" style="width:auto;padding:2px 8px;" onclick="this.closest('#pipe-node-editor').remove()">Cerrar</button></div><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">' + fields + '<button class="s-btn on" style="width:auto;padding:5px 12px;" onclick="savePipeFilter('' + name + '')">Aplicar</button></div><div id="pipe-ed-msg" style="margin-top:6px;color:#4ade80;"></div>';
-  } else if (d.kind === "mixer") {
-    const rows = [];
-    ((d.data && d.data.mapping) || []).forEach(mp => {
-      ((mp && mp.sources) || []).forEach((s, sIdx) => {
-        rows.push('<div data-dest="' + mp.dest + '" data-src="' + sIdx + '" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span style="color:#94a3b8;min-width:95px;">Out ' + mp.dest + ' &lt;- In ' + s.channel + '</span><label>dB <input type="number" step="0.1" class="pm-g" value="' + (s.gain ?? 0) + '" style="width:68px;background:#030712;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:2px 4px;"></label><label><input type="checkbox" class="pm-m"' + (s.mute ? " checked" : "") + '> Mute</label><label><input type="checkbox" class="pm-i"' + (s.inverted ? " checked" : "") + '> Inv</label></div>');
-      });
-    });
-    box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong style="color:#38bdf8;">Mezclador: ' + name + '</strong><button class="s-btn" style="width:auto;padding:2px 8px;" onclick="this.closest('#pipe-node-editor').remove()">Cerrar</button></div><div style="display:flex;flex-direction:column;gap:6px;">' + rows.join("") + '</div><div style="margin-top:8px;"><button class="s-btn on" style="width:auto;padding:5px 12px;" onclick="savePipeMixer('' + name + '')">Aplicar</button></div><div id="pipe-ed-msg" style="margin-top:6px;color:#4ade80;"></div>';
-  }
-}
-
-async function savePipeFilter(name) {
-  const box = document.getElementById("pipe-node-editor");
-  const params = {};
-  box.querySelectorAll("input").forEach(el => {
-    const k = el.getAttribute("data-pk");
-    if (!k) return;
-    params[k] = el.type === "checkbox" ? el.checked : parseFloat(el.value);
-  });
-  const r = await fetch("/api/pipeline/node", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({kind: "filter", name: name, params: params})});
-  const d = await r.json();
-  const msg = document.getElementById("pipe-ed-msg");
-  if (msg) msg.innerText = d.ok ? "Aplicado y validado en CamillaDSP" : ("Error: " + (d.error || ""));
-  if (d.ok) loadCamillaInspector();
-}
-
-async function savePipeMixer(name) {
-  const box = document.getElementById("pipe-node-editor");
-  const sources = [];
-  box.querySelectorAll("div").forEach(row => {
-    const dest = row.getAttribute("data-dest");
-    const src = row.getAttribute("data-src");
-    if (dest === null || src === null) return;
-    sources.push({
-      dest: parseInt(dest, 10),
-      src: parseInt(src, 10),
-      gain: parseFloat(row.querySelector(".pm-g").value),
-      mute: row.querySelector(".pm-m").checked,
-      inverted: row.querySelector(".pm-i").checked
-    });
-  });
-  const r = await fetch("/api/pipeline/node", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({kind: "mixer", name: name, sources: sources})});
-  const d = await r.json();
-  const msg = document.getElementById("pipe-ed-msg");
-  if (msg) msg.innerText = d.ok ? "Aplicado y validado en CamillaDSP" : ("Error: " + (d.error || ""));
-  if (d.ok) loadCamillaInspector();
 }
