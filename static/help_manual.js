@@ -1,6 +1,6 @@
 const DSP_MANUAL_CHAPTERS = [
   {
-    id: "escucha", num: "Cap. 1", title: "1. ESCUCHA — Vúmetros Luxman, Roon y Perfiles FIR",
+    id: "escucha", num: "Cap. 1", title: "ESCUCHA — Vúmetros Luxman, Roon y Perfiles FIR",
     summary: "Supervisión estéreo, metadatos Roon, perfiles FIR globales y correlación de fase.",
     svg: `<svg viewBox="0 0 600 110" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="12" y="14" width="175" height="82" rx="6" fill="#131b2b" stroke="#38bdf8"/><text x="99" y="42" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">ROON + 4 PERFILES FIR</text><text x="99" y="64" fill="#cbd5e1" font-size="9" text-anchor="middle">Carátula • Toggle FIR ON/OFF</text><circle cx="295" cy="55" r="38" fill="#041209" stroke="#22c55e"/><ellipse cx="295" cy="55" rx="12" ry="28" transform="rotate(-20 295 55)" fill="none" stroke="#4ade80" stroke-width="2"/><text x="295" y="102" fill="#86efac" font-size="8.5" text-anchor="middle">Goniómetro + Correlación</text><rect x="395" y="14" width="192" height="82" rx="6" fill="#131b2b" stroke="#f59e0b"/><rect x="410" y="24" width="76" height="44" rx="4" fill="#f6dd95"/><line x1="448" y1="64" x2="470" y2="34" stroke="#dc2626" stroke-width="2"/><rect x="496" y="24" width="76" height="44" rx="4" fill="#f6dd95"/><line x1="534" y1="64" x2="556" y2="34" stroke="#dc2626" stroke-width="2"/><text x="491" y="84" fill="#fbbf24" font-size="9" font-weight="bold" text-anchor="middle">Vúmetros Luxman (Modo Retro)</text></svg>`,
     steps: [
@@ -15,7 +15,7 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Ruta de Senal (Signal Path) y Auto-Headroom:</strong> CamillaDSP procesa en coma flotante de 64 bits (float64), por lo que sumar filtros no pierde resolucion; solo degradan el clipping sobre 0.0 dBFS o la saturacion de CPU. Auto-Headroom mide el pico por pista y atenua -1.5 dB si supera -0.5 dBFS."]
   },
   {
-    id: "ruteo", num: "Cap. 2", title: "2. RUTEO / VIAS — Matriz DAC8x, PEQ Roon y FIR por Canal",
+    id: "ruteo", num: "Cap. 2", title: "RUTEO / VIAS — Matriz DAC8x, PEQ Roon y FIR por Canal",
     summary: "Control individual de cada salida física (4, 6 u 8 canales), PEQ visual y FIR.",
     svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="18" width="110" height="64" rx="6" fill="#162033" stroke="#38bdf8"/><text x="69" y="54" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">INPUT 1 / 2</text><rect x="148" y="14" width="438" height="72" rx="6" fill="#131b2b" stroke="#f59e0b"/><text x="367" y="38" fill="#fbbf24" font-size="10" font-weight="bold" text-anchor="middle">SALIDAS DAC8x (OUT 1..8)</text><text x="367" y="62" fill="#e2e8f0" font-size="9.5" text-anchor="middle">Selector L/R • PEQ Visual Roon (rueda = Q) • Crossover • FIR .WAV • Delay • Gain • Invert • Mute</text></svg>`,
     steps: [
@@ -29,7 +29,7 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Orden automatico PEQ por Fc:</strong> Las tarjetas parametricas se muestran de menor a mayor frecuencia (a.freq - b.freq) conservando su indice real de edicion."]
   },
   {
-    id: "ajuste", num: "Cap. 3", title: "3. AJUSTE FINO — Alineación (ms/cm), Memorias y YAML",
+    id: "ajuste", num: "Cap. 3", title: "AJUSTE FINO — Alineación (ms/cm), Memorias y YAML",
     summary: "Sincronización acústica de drivers, 4 memorias completas y guardado permanente.",
     svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="14" width="310" height="72" rx="6" fill="#131b2b" stroke="#38bdf8"/><text x="169" y="38" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">ALINEACIÓN TEMPORAL (34.3 cm = 1.00 ms)</text><text x="169" y="62" fill="#cbd5e1" font-size="9" text-anchor="middle">Retrasa tweeters/medios • Botón RESET DELAYS (0.00 ms)</text><rect x="340" y="14" width="246" height="72" rx="6" fill="#131b2b" stroke="#f59e0b"/><text x="463" y="38" fill="#fbbf24" font-size="10" font-weight="bold" text-anchor="middle">MEMORIAS A-D + YAML</text><text x="463" y="62" fill="#cbd5e1" font-size="9" text-anchor="middle">Vuelca cambios a crossover_3vias.yml</text></svg>`,
     steps: [
@@ -42,7 +42,7 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Respaldo con Memorias A-D:</strong> Al pasar de 3V a 2V se carga una plantilla limpia de 4 canales; guarda antes tu ajuste en una memoria para recuperarlo en un clic."]
   },
   {
-    id: "rtaeq", num: "Cap. 4", title: "4. ANALIZADOR + EQ — Espectro 31 Bandas en Vivo",
+    id: "rtaeq", num: "Cap. 4", title: "ANALIZADOR + EQ — Espectro 31 Bandas en Vivo",
     summary: "Analizador RTA ISO 1/3 octava alineado verticalmente con el editor paramétrico.",
     svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="12" width="572" height="34" rx="5" fill="#0f172a" stroke="#2dd4bf"/><text x="300" y="33" fill="#2dd4bf" font-size="9.5" font-weight="bold" text-anchor="middle">ANALIZADOR RTA 31 BANDAS ISO (25 Hz — 20 kHz)</text><rect x="14" y="52" width="572" height="36" rx="5" fill="#0f172a" stroke="#818cf8"/><text x="300" y="74" fill="#a5b4fc" font-size="9.5" font-weight="bold" text-anchor="middle">CURVA PEQ ARRASTRABLE ALINEADA EN Hz (Auto-Aplicar en vivo)</text></svg>`,
     steps: [
@@ -53,7 +53,7 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Correlacion de fase en columna derecha:</strong> La barra (-1 a +1) situada bajo los vumetros por via y encima de los Perfiles FIR detecta inversiones de polaridad o exceso lateral (L - R) antes de ecualizar."]
   },
   {
-    id: "crossover", num: "Cap. 5", title: "5. CROSSOVER — Filtros Activos y Burbujas HP/LP",
+    id: "crossover", num: "Cap. 5", title: "CROSSOVER — Filtros Activos y Burbujas HP/LP",
     summary: "Diseño gráfico de pendientes acústicas Linkwitz-Riley y Butterworth con vías independientes.",
     svg: `<svg viewBox="0 0 600 100" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><path d="M 24 30 L 170 30 Q 210 30 245 86" fill="none" stroke="#f87171" stroke-width="2.5"/><path d="M 160 86 Q 195 30 235 30 L 375 30 Q 415 30 450 86" fill="none" stroke="#4ade80" stroke-width="2.5"/><path d="M 365 86 Q 400 30 440 30 L 575 30" fill="none" stroke="#38bdf8" stroke-width="2.5"/><circle cx="195" cy="48" r="9" fill="#f87171"/><text x="195" y="51" fill="#0b101b" font-size="7" font-weight="bold" text-anchor="middle">LP</text><circle cx="218" cy="34" r="9" fill="#4ade80"/><text x="218" y="37" fill="#0b101b" font-size="7" font-weight="bold" text-anchor="middle">HP</text><text x="465" y="76" fill="#fbbf24" font-size="9" text-anchor="middle">Clic derecho en burbuja: 12-48dB / LR-BW</text></svg>`,
     steps: [
@@ -67,7 +67,22 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Perfiles FIR (96 kHz):</strong> Las 8 ranuras rapidas de 1. ESCUCHA cargan impulsos .wav de fase lineal manteniendo margen frente a picos intermuestra."]
   },
   {
-    id: "monpro", num: "Cap. 7", title: "7. MONITOR PRO — Respuesta Global, Espectrograma y Dinámica",
+    id: "roomeq", num: "Cap. 6", title: "ROOM EQ — Calibración Acústica (API REW + Micro USB)",
+    summary: "Integración directa con REW en PC o medición autónoma por micrófono USB en la Raspberry Pi y cálculo FIR.",
+    svg: `<svg viewBox="0 0 600 135" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="12" y="10" width="280" height="62" rx="6" fill="#131b2b" stroke="#38bdf8"/><text x="152" y="27" fill="#38bdf8" font-size="9.5" font-weight="bold" text-anchor="middle">A) PUENTE API DIRECTO REW (PC)</text><text x="22" y="43" fill="#e2e8f0" font-size="8.2">1. REW: Preferences → API → Start API Server</text><text x="22" y="57" fill="#86efac" font-size="8.2">2. Pon IP PC → Conectar → Importar a L / R</text><rect x="308" y="10" width="280" height="62" rx="6" fill="#131b2b" stroke="#4ade80"/><text x="448" y="27" fill="#4ade80" font-size="9.5" font-weight="bold" text-anchor="middle">B) MEDICIÓN AUTÓNOMA MICRO USB</text><text x="318" y="43" fill="#e2e8f0" font-size="8.2">1. Conecta UMIK-1 a la Pi y pulsa ↻</text><text x="318" y="57" fill="#86efac" font-size="8.2">2. Pulsa Medir Sala L y R (barrido 4s)</text><rect x="35" y="80" width="530" height="45" rx="6" fill="#162033" stroke="#f59e0b"/><text x="300" y="99" fill="#fbbf24" font-size="9.5" font-weight="bold" text-anchor="middle">CÁLCULO FIR (96 kHz): Target Harman/Plana • Rango 25-500 Hz • Max Boost +5 dB</text><text x="300" y="115" fill="#38bdf8" font-size="9" text-anchor="middle">Pulsa "CALCULAR FILTROS FIR" → Revisa 4 curvas → Pulsa "ACTIVAR ROOM EQ"</text></svg>`,
+    steps: [
+      "<strong>Opción A — API Directa REW (PC):</strong> En REW V5.30+ abre <em>Preferences → API → Start API Server</em>. Escribe la IP de tu PC en el cuadro A, pulsa <strong>Conectar</strong> e importa tus mediciones a L y R.",
+      "<strong>Opción B — Micro USB en Raspberry Pi:</strong> Conecta el UMIK-1 a la Pi, pulsa <strong>↻</strong> para detectarlo y haz clic en <strong>Medir Sala L</strong> y <strong>Medir Sala R</strong> (emite barrido logarítmico 20Hz-20kHz y deconvoluciona por FFT).",
+      "<strong>Cálculo y Activación FIR:</strong> Elige <em>Curva Harman</em> y rango <em>25 a 500 Hz</em> (para corregir modos de sala sin alterar el timbre arriba), pulsa <strong>CALCULAR FILTROS FIR</strong> y activa con <strong>ACTIVAR ROOM EQ</strong>."
+    ,
+      "<strong>💡 Consejo Práctico — Protocolo Room EQ (25–500 Hz):</strong> 1º) Pausa Roon y pon volumen a -20 dB. 2º) Mide Canal L y Canal R con el micro en el punto de escucha. 3º) Limita la corrección a <strong>25–500 Hz</strong> con <em>Max Boost +5 dB</em> y <em>Curva Harman</em> para domar modos de sala sin alterar el timbre natural de los drivers arriba.",
+      "<strong>💡 Consejo Práctico — Si usas REW en PC:</strong> Abre <em>Preferences → API → Start API Server</em> (puerto 4735) y asegúrate de que el firewall de Windows permita conexiones en red local.",
+      "<strong>🎯 Ecualización de Fase Lineal:</strong> Permite subir o bajar frecuencias (graves o agudos) hacia la curva objetivo sin introducir los retrasos temporales ni rotaciones de fase típicos de los ecualizadores convencionales (IIR).",
+      "<strong>🎯 Linealización de Fase + Amplitud:</strong> Corrige los desfases acústicos introducidos por los filtros de los altavoces y la propia sala, mejorando la precisión de los transitorios y la focalización de la imagen estéreo.",
+      "<strong>Calibracion UMIK-1 (.txt / .cal):</strong> Admite fichero oficial del microfono (0 o 90 grados) tanto aqui como en 9. CONFIG, junto con biblioteca PEQ por driver e importador REW."]
+  },
+  {
+    id: "monpro", num: "Cap. 7", title: "MONITOR PRO — Respuesta Global, Espectrograma y Dinámica",
     summary: "Tres analizadores avanzados acoplados al RTA de 31 bandas: Suma Acústica Total, Cascada Temporal y Crest Factor.",
     svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="14" y="12" width="572" height="32" rx="5" fill="#0f172a" stroke="#2dd4bf"/><text x="300" y="32" fill="#2dd4bf" font-size="9.5" font-weight="bold" text-anchor="middle">RTA 31 BANDAS + 3 VISTAS SELECCIONABLES ABAJO</text><text x="300" y="66" fill="#e2e8f0" font-size="9" text-anchor="middle">1. Respuesta Global (dB + Fase)  •  2. Espectrograma Cascada  •  3. Dinámica Pico vs RMS</text></svg>`,
     steps: [
@@ -77,7 +92,7 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Comparacion A/B/C/D:</strong> Permite contrastar ajustes completos de crossover, retardos, ganancias e impulsos FIR entre distintas sesiones."]
   },
   {
-    id: "dynpro", num: "Cap. 8", title: "8. DINÁMICA PRO — Subsónico, Compresor, Gate y Loudness",
+    id: "dynpro", num: "Cap. 8", title: "DINÁMICA PRO — Subsónico, Compresor, Gate y Loudness",
     summary: "Procesadores dinámicos de estudio previos al crossover: filtro subsónico, compresor maestro, expansor/gate y loudness ISO.",
     svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><text x="300" y="34" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">CADENA DINÁMICA ESTÉREO PREVIA AL CROSSOVER</text><text x="300" y="62" fill="#e2e8f0" font-size="9" text-anchor="middle">1. Subsónico HPF  →  2. Expansor / NoiseGate  →  3. Compresor + Soft-Clip  →  4. Loudness ISO</text></svg>`,
     steps: [
@@ -95,7 +110,7 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>Presets rapidos y calculadora geometrica:</strong> Botones de un clic (Vocal / Acustico, Jazz / Directo, Orquesta / Sala Grande y Estereo Antiguo / Pan Duro) y calculo de retardo XTC en ms a partir de la separacion entre cajas y la distancia al oyente en cm."]
   },
   {
-    id: "config", num: "Cap. 9", title: "9. CONFIG — Topología 2/3/4 Vías, Protección y Manual",
+    id: "config", num: "Cap. 9", title: "CONFIG — Topología 2/3/4 Vías, Protección y Manual",
     summary: "Selector de arquitectura DAC8x (4, 6 u 8 canales), límites seguros por driver y guía completa.",
     svg: `<svg viewBox="0 0 600 95" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="16" y="12" width="568" height="32" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="300" y="32" fill="#38bdf8" font-size="10" font-weight="bold" text-anchor="middle">SELECTOR DE TOPOLOGÍA: 2 VÍAS (4ch) • 3 VÍAS (6ch) • 4 VÍAS (8ch)</text><rect x="16" y="50" width="568" height="34" rx="6" fill="#1e293b" stroke="#f87171"/><text x="300" y="71" fill="#f87171" font-size="10" font-weight="bold" text-anchor="middle">PROTECCIÓN DE DRIVERS: Topes Min Hz / Max Hz infranqueables por vía</text></svg>`,
     steps: [
@@ -105,21 +120,6 @@ const DSP_MANUAL_CHAPTERS = [
       "<strong>💡 Consejo Práctico — Primer Paso con el Okto DAC8 PRO:</strong> Antes de encender las etapas de potencia, selecciona tu topología (2, 3 o 4 vías) y guarda aquí los límites mínimos seguros de cada transductor.",
       "<strong>Imagenes de altavoces L / R:</strong> Permite subir fotos independientes para la caja izquierda y derecha en /api/ui/speaker_images, compartidas entre 1. ESCUCHA y la pantalla HDMI /display.",
       "<strong>Hardware Pi 5 y Studio DAC8x:</strong> Video por cable Micro-HDMI (Macho) a HDMI (Macho) en HDMI0 (junto al USB-C de corriente) y salida balanceada DB25 a 8 XLR norma Tascam (p. ej. Cordial CCFD 1,5 DMT de 1,5 m)."]
-  },
-  {
-    id: "roomeq", num: "Cap. 6", title: "6. ROOM EQ — Calibración Acústica (API REW + Micro USB)",
-    summary: "Integración directa con REW en PC o medición autónoma por micrófono USB en la Raspberry Pi y cálculo FIR.",
-    svg: `<svg viewBox="0 0 600 135" style="width:100%;border-radius:8px;background:#0b101b;border:1px solid #2b3852;"><rect x="12" y="10" width="280" height="62" rx="6" fill="#131b2b" stroke="#38bdf8"/><text x="152" y="27" fill="#38bdf8" font-size="9.5" font-weight="bold" text-anchor="middle">A) PUENTE API DIRECTO REW (PC)</text><text x="22" y="43" fill="#e2e8f0" font-size="8.2">1. REW: Preferences → API → Start API Server</text><text x="22" y="57" fill="#86efac" font-size="8.2">2. Pon IP PC → Conectar → Importar a L / R</text><rect x="308" y="10" width="280" height="62" rx="6" fill="#131b2b" stroke="#4ade80"/><text x="448" y="27" fill="#4ade80" font-size="9.5" font-weight="bold" text-anchor="middle">B) MEDICIÓN AUTÓNOMA MICRO USB</text><text x="318" y="43" fill="#e2e8f0" font-size="8.2">1. Conecta UMIK-1 a la Pi y pulsa ↻</text><text x="318" y="57" fill="#86efac" font-size="8.2">2. Pulsa Medir Sala L y R (barrido 4s)</text><rect x="35" y="80" width="530" height="45" rx="6" fill="#162033" stroke="#f59e0b"/><text x="300" y="99" fill="#fbbf24" font-size="9.5" font-weight="bold" text-anchor="middle">CÁLCULO FIR (96 kHz): Target Harman/Plana • Rango 25-500 Hz • Max Boost +5 dB</text><text x="300" y="115" fill="#38bdf8" font-size="9" text-anchor="middle">Pulsa "CALCULAR FILTROS FIR" → Revisa 4 curvas → Pulsa "ACTIVAR ROOM EQ"</text></svg>`,
-    steps: [
-      "<strong>Opción A — API Directa REW (PC):</strong> En REW V5.30+ abre <em>Preferences → API → Start API Server</em>. Escribe la IP de tu PC en el cuadro A, pulsa <strong>Conectar</strong> e importa tus mediciones a L y R.",
-      "<strong>Opción B — Micro USB en Raspberry Pi:</strong> Conecta el UMIK-1 a la Pi, pulsa <strong>↻</strong> para detectarlo y haz clic en <strong>Medir Sala L</strong> y <strong>Medir Sala R</strong> (emite barrido logarítmico 20Hz-20kHz y deconvoluciona por FFT).",
-      "<strong>Cálculo y Activación FIR:</strong> Elige <em>Curva Harman</em> y rango <em>25 a 500 Hz</em> (para corregir modos de sala sin alterar el timbre arriba), pulsa <strong>CALCULAR FILTROS FIR</strong> y activa con <strong>ACTIVAR ROOM EQ</strong>."
-    ,
-      "<strong>💡 Consejo Práctico — Protocolo Room EQ (25–500 Hz):</strong> 1º) Pausa Roon y pon volumen a -20 dB. 2º) Mide Canal L y Canal R con el micro en el punto de escucha. 3º) Limita la corrección a <strong>25–500 Hz</strong> con <em>Max Boost +5 dB</em> y <em>Curva Harman</em> para domar modos de sala sin alterar el timbre natural de los drivers arriba.",
-      "<strong>💡 Consejo Práctico — Si usas REW en PC:</strong> Abre <em>Preferences → API → Start API Server</em> (puerto 4735) y asegúrate de que el firewall de Windows permita conexiones en red local.",
-      "<strong>🎯 Ecualización de Fase Lineal:</strong> Permite subir o bajar frecuencias (graves o agudos) hacia la curva objetivo sin introducir los retrasos temporales ni rotaciones de fase típicos de los ecualizadores convencionales (IIR).",
-      "<strong>🎯 Linealización de Fase + Amplitud:</strong> Corrige los desfases acústicos introducidos por los filtros de los altavoces y la propia sala, mejorando la precisión de los transitorios y la focalización de la imagen estéreo.",
-      "<strong>Calibracion UMIK-1 (.txt / .cal):</strong> Admite fichero oficial del microfono (0 o 90 grados) tanto aqui como en 9. CONFIG, junto con biblioteca PEQ por driver e importador REW."]
   }
 ];
 
