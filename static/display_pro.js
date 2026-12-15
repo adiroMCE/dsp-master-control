@@ -136,7 +136,7 @@ async function wikiTick() {
     for (const lg of ["es", "en"]) {
       const u = "https://" + lg + ".wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srsearch=" + encodeURIComponent(alb + " " + art + " album");
       const r = await (await fetch(u)).json();
-      const h = ((r.query && r.query.search) || []).find(Boolean);
+      const h = ((r.query && r.query.search) || []).find(x => (x.title + ' ' + x.snippet).toLowerCase().includes(art.toLowerCase()));
       if (!h) continue;
       const sm = await (await fetch("https://" + lg + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(h.title))).json();
       const bx = document.getElementById("d-rev-text");
