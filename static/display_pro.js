@@ -101,7 +101,6 @@ async function slowTick() {
     if (cv.ok) _realFlts = cv.filters || [];
     paintRealCurves();
     paintRealXover();
-    renderInlineFlts();
     const sm = await (await fetch("/api/pipeline/summary")).json();
     const pv = document.getElementById("d-signal-pipe");
     const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
@@ -119,6 +118,7 @@ async function slowTick() {
         addDot(pv, "#38bdf8", "Volumen Maestro", sm.volume_db + " dB - Clipped: " + sm.clipped);
         addDot(pv, "#c084fc", "Conversion de Resolucion", "64-bit Float a " + sm.pb_fmt + " PCM");
         addDot(pv, "#c084fc", "Salida DAC Multicanal", sm.pb_dev + " (" + sm.pb_ch + "ch)");
+        renderInlineFlts();
       }
     }
   } catch (e) {}
@@ -305,5 +305,37 @@ function paintRealXover() {
       if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
     }
     xo.ctx.stroke();
+  });
+}
+function paintRealXover() {
+  const xo = fitCv("d-xover-curve");
+  if (!xo) return;
+  const byN = nm => _realFlts.find(f => f.name === nm);
+  const fGL = byN("corte_graves_lp"), fMH = byN("corte_medios_hp");
+  const fML = byN("corte_medios_lp"), fAH = byN("corte_agudos_hp");
+  const lr = (f, fl, hi) => {
+    if (!fl || !fl.freq) return 1;
+    const n = Math.max(2, Number(fl.order || 4)) / 2;
+    const r = hi ? (fl.freq / f) : (f / fl.freq);
+    return 1 / (1 + Math.pow(r, n * 2));
+  };
+  [["#38bdf8", f => lr(f, fGL, false)], ["#4ade80", f => lr(f, fMH, true) * lr(f, fML, false)], ["#f59e0b", f => lr(f, fAH, true)]].forEach(b => {
+    xo.ctx.strokeStyle = b.at(0);
+    xo.ctx.lineWidth = 2;
+    xo.ctx.beginPath();
+    for (let x = 0; x <= xo.w; x += 2) {
+      const f = 20 * Math.pow(1000, x / xo.w);
+      const db = Math.max(-24, 20 * Math.log10(Math.max(1e-3, b.at(1)(f))));
+      const y = 6 + (-db / 24) * (xo.h - 14);
+      if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
+    }
+    xo.ctx.stroke();
+  });
+  xo.ctx.fillStyle = "#cbd5e1";
+  xo.ctx.font = "10px monospace";
+  [fGL, fAH].forEach(fl => {
+    if (!fl || !fl.freq) return;
+    const x = (Math.log10(fl.freq / 20) / 3) * xo.w;
+    xo.ctx.fillText(Math.round(fl.freq) + "Hz LR" + (fl.order || 4), Math.max(4, Math.min(xo.w - 64, x - 22)), xo.h - 3);
   });
 }
