@@ -504,26 +504,49 @@ function mountSaveYamlBtn() {
 document.addEventListener("DOMContentLoaded", () => { setTimeout(mountSaveYamlBtn, 180); });
 
 const _fastVuCss = document.createElement("style");
-_fastVuCss.textContent = ".meter-fill{transition:none!important;will-change:height}";
+_fastVuCss.textContent = "#tab-sistema [style*='height'],.meter-fill{transition:none!important}";
 document.head.appendChild(_fastVuCss);
-const _vuPeak =;
-async function _pollFastVu() {
+const _vuTgt = [];
+const _vuCur = [];
+function _findRuteoBars(sec) {
+  const out = [];
+  sec.querySelectorAll("div").forEach(el => {
+    const h = el.style && el.style.height ? el.style.height : "";
+    if (!h.endsWith("%")) return;
+    const p = el.parentElement;
+    if (p && p.clientHeight >= 60 && p.clientWidth <= 44) out.push(el);
+  });
+  return out;
+}
+async function _pollRuteoVu() {
   const sec = document.getElementById("tab-sistema");
   if (sec && sec.classList.contains("active")) {
     try {
       const s = await (await fetch("/api/status", {cache: "no-store"})).json();
-      const rms = s.pb_rms || [];
-      for (let i = 0; i < rms.length; i++) {
-        const el = document.getElementById("m" + i);
-        if (!el) continue;
-        const target = Math.max(2, Math.min(100, ((Number(rms.at(i)) + 48) / 42) * 100));
-        const prev = _vuPeak.at(i) || 0;
-        const next = target >= prev ? target : Math.max(target, prev * 0.82);
-        _vuPeak.splice(i, 1, next);
-        el.style.height = next.toFixed(1) + "%";
+      const vals = [].concat(s.cap_rms || [], s.pb_rms || []);
+      for (let i = 0; i < vals.length; i++) {
+        const db = Number(vals.at(i));
+        const pct = Math.max(2, Math.min(100, ((db + 60) / 54) * 100));
+        _vuTgt.splice(i, 1, pct);
       }
     } catch (e) {}
   }
-  setTimeout(_pollFastVu, 65);
+  setTimeout(_pollRuteoVu, 70);
 }
-_pollFastVu();
+function _animRuteoVu() {
+  const sec = document.getElementById("tab-sistema");
+  if (sec && sec.classList.contains("active") && _vuTgt.length) {
+    const bars = _findRuteoBars(sec);
+    for (let i = 0; i < bars.length && i < _vuTgt.length; i++) {
+      const tgt = _vuTgt.at(i) || 2;
+      const cur = _vuCur.at(i) || tgt;
+      const k = tgt > cur ? 0.55 : 0.22;
+      const nxt = cur + (tgt - cur) * k;
+      _vuCur.splice(i, 1, nxt);
+      bars.at(i).style.height = nxt.toFixed(1) + "%";
+    }
+  }
+  requestAnimationFrame(_animRuteoVu);
+}
+_pollRuteoVu();
+requestAnimationFrame(_animRuteoVu);
