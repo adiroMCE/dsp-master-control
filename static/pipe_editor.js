@@ -377,10 +377,18 @@ function mountPipeUndoBtn() {
     x => (x.textContent || "").toUpperCase().includes("ACTUALIZAR PIPELINE")
   );
   if (!updBtn || !updBtn.parentNode) return;
+  let grp = document.getElementById("pipe-hdr-actions");
+  if (!grp) {
+    grp = document.createElement("div");
+    grp.id = "pipe-hdr-actions";
+    grp.style.cssText = "display:flex;gap:8px;align-items:center;flex-shrink:0;";
+    updBtn.parentNode.insertBefore(grp, updBtn);
+    grp.appendChild(updBtn);
+  }
   const uBtn = document.createElement("button");
   uBtn.id = "pipe-undo-btn";
   uBtn.className = "s-btn";
-  uBtn.style.cssText = "width:auto;padding:5px 10px;font-size:0.72rem;border-color:#38bdf8;color:#38bdf8;margin-right:6px;";
+  uBtn.style.cssText = "width:auto;padding:5px 10px;font-size:0.72rem;border-color:#38bdf8;color:#38bdf8;white-space:nowrap;";
   uBtn.textContent = "Deshacer (0)";
   uBtn.title = "Revertir el ultimo cambio aplicado desde el popover de PIPELINE (hasta 10 pasos)";
   uBtn.onclick = async () => {
@@ -389,9 +397,7 @@ function mountPipeUndoBtn() {
     uBtn.textContent = "Deshacer (" + (d.count || 0) + ")";
     if (d.ok && typeof loadCamillaInspector === "function") loadCamillaInspector();
   };
-  updBtn.parentNode.style.display = "flex";
-  updBtn.parentNode.style.alignItems = "center";
-  updBtn.parentNode.insertBefore(uBtn, updBtn);
+  grp.insertBefore(uBtn, updBtn);
   refreshUndoLabel();
 }
 
