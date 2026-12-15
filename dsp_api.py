@@ -250,6 +250,8 @@ def channel_fir(ch):
                         step["names"] = [name for name in step["names"] if name != filter_name]
 
             c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
             return jsonify({
                 "ok": True,
                 "enabled": updates["enabled"],
@@ -364,6 +366,8 @@ def channel_xover(ch):
 
             if updates is not None:
                 c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
             return jsonify({"ok": True, "ch": ch, "filters": result})
         finally:
             c.disconnect()
@@ -498,6 +502,8 @@ def fir_profile():
                         ):
                             step["names"] = [n for n in step["names"] if n != filter_name]
                 c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
                 return jsonify({"ok": True, "profile": "", "filename": ""}), 200
 
             if prof not in get_fir_profiles_map():
@@ -532,6 +538,8 @@ def fir_profile():
                         names.append(filter_name)
 
             c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
             return jsonify({"ok": True, "profile": prof, "filename": target_file}), 200
         finally:
             c.disconnect()
@@ -653,6 +661,8 @@ def system_topology():
             cfg["pipeline"] = new_pipe
 
             c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
             return jsonify({"ok": True, "ways": ways, "channels": n_ch}), 200
         finally:
             c.disconnect()
@@ -1306,6 +1316,8 @@ def api_spatial3d():
                 cfg = c.config.active()
                 apply_sp_to_cfg(cfg, st)
                 c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
             finally:
                 c.disconnect()
         except Exception as exc:
@@ -1375,6 +1387,8 @@ def api_pipeline_node():
         c.config.validate(cfg)
         push_pipe_undo(prev_cfg)
         c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
         return jsonify({"ok": True, "name": name, "undo_count": len(_PIPE_UNDO_LIST)})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)})
@@ -1531,6 +1545,8 @@ def api_channel_check():
                 pipe.append({"type": "Mixer", "name": "chk_restore_mix"})
         c.config.validate(cfg)
         c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
         return jsonify({"ok": True, "action": action, "ch": ch})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)})
@@ -1599,3 +1615,29 @@ def api_display_curves():
         return jsonify({"ok": False, "error": str(exc)})
     finally:
         c.disconnect()
+
+_LAST_CFG_FILE = Path("/home/diro/camilladsp/webapp/last_active_camilla.json")
+
+def persist_active_cfg(cfg):
+    import json as _j
+    try:
+        _LAST_CFG_FILE.write_text(_j.dumps(cfg), encoding="utf-8")
+    except Exception:
+        pass
+
+def restore_persisted_cfg():
+    import json as _j
+    if not _LAST_CFG_FILE.exists():
+        return
+    c = get_cdsp()
+    try:
+        cfg = _j.loads(_LAST_CFG_FILE.read_text(encoding="utf-8"))
+        c.config.validate(cfg)
+        c.config.set_active(cfg)
+        if not any(str(k).startswith('chk_') for k in (cfg.get('mixers') or {})):
+            persist_active_cfg(cfg)
+    except Exception:
+        pass
+    finally:
+        c.disconnect()
+restore_persisted_cfg()

@@ -483,3 +483,20 @@ if (window.location.pathname.includes("/display")) {
     setInterval(refreshDisplaySpatialBadge, 2000);
   });
 }
+const _rtaStyle = document.createElement("style");
+_rtaStyle.textContent = "#tab-sistema [style*='width'],#tab-sistema .vu-fill,#tab-sistema .meter-fill{transition:none!important}";
+document.head.appendChild(_rtaStyle);
+setInterval(async () => {
+  const sec = document.getElementById("tab-sistema");
+  if (!sec || !sec.classList.contains("active")) return;
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const rms = s.pb_rms || [];
+    sec.querySelectorAll(".vu-fill,.meter-fill,[data-vu-ch]").forEach((el, i) => {
+      const ch = Number(el.getAttribute("data-vu-ch") ?? i);
+      const db = Number(rms.at(ch) ?? -60);
+      const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+      el.style.width = pct.toFixed(1) + "%";
+    });
+  } catch (e) {}
+}, 120);
