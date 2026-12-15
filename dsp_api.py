@@ -1457,7 +1457,8 @@ def _rebuild_default_pipe(cfg):
 
 @dsp_bp.route("/api/channel_check", methods=("POST",))
 def api_channel_check():
-    import copy
+    import copy, json as _j
+    bkp = Path("/home/diro/camilladsp/webapp/chk_saved_pipe.json")
     body = request.get_json(silent=True) or {}
     action = str(body.get("action") or "stop")
     ch = int(body.get("ch") or 0)
@@ -1467,54 +1468,67 @@ def api_channel_check():
         flts = cfg.setdefault("filters", {})
         mixs = cfg.setdefault("mixers", {})
         pipe = cfg.setdefault("pipeline", [])
+        is_chk = any(k.startswith("chk_") for k in mixs)
+        if action == "start" and not is_chk and pipe:
+            bkp.write_text(_j.dumps(copy.deepcopy(pipe)), encoding="utf-8")
         for k in tuple(flts.keys()):
             if k.startswith("chk_"):
                 del flts[k]
         for k in tuple(mixs.keys()):
             if k.startswith("chk_"):
                 del mixs[k]
-        pipe[:] = [
-            s for s in pipe
-            if not str(s.get("name", "")).startswith("chk_")
-            and not any(str(n).startswith("chk_") for n in (s.get("names") or ()))
-        ]
+        pb_ch = int(((cfg.get("devices") or {}).get("playback") or {}).get("channels") or 6)
         if action == "start":
-            if "pipe" not in _CHK_SAVED_PIPE:
-                _CHK_SAVED_PIPE["pipe"] = copy.deepcopy(pipe)
-            pb_ch = int(((cfg.get("devices") or {}).get("playback") or {}).get("channels") or 6)
             if ch < 0 or ch >= pb_ch:
-                return jsonify({"ok": False, "error": "Canal fuera de rango activo"})
+                return jsonify({"ok": False, "error": "Canal fuera de rango activo (" + str(pb_ch) + " ch)"})
             src_ch = 0 if (ch % 2 == 0) else 1
             rows = []
-            for d in range(pb_ch):
-                if d == ch:
-                    rows.append({"dest": d, "sources": [{"channel": src_ch, "gain": -24.0, "inverted": False}]})
+            for dst in range(pb_ch):
+                if dst == ch:
+                    rows.append({"dest": dst, "sources": [{"channel": src_ch, "gain": -24.0, "inverted": False}]})
                 else:
-                    rows.append({"dest": d, "sources": [{"channel": src_ch, "gain": -90.0, "mute": True, "inverted": False}]})
+                    rows.append({"dest": dst, "sources": [{"channel": src_ch, "gain": -90.0, "mute": True, "inverted": False}]})
             mixs["chk_solo_mix"] = {"channels": {"in": 2, "out": pb_ch}, "mapping": rows}
             flts["chk_pink"] = {"type": "Biquad", "parameters": {"type": "Lowshelf", "freq": 500.0, "slope": 6.0, "gain": -9.0}}
-            if pb_ch == 4:
-                is_high = ch >= 2
-                flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass" if is_high else "Lowpass", "freq": 2200.0 if is_high else 1800.0, "q": 0.707}}
-            elif pb_ch == 6:
-                if ch < 2:
-                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Lowpass", "freq": 300.0, "q": 0.707}}
-                elif ch < 4:
-                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 350.0, "q": 0.707}}
-                else:
-                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 2500.0, "q": 0.707}}
+            is_hi = (pb_ch == 4 and ch >= 2) or (pb_ch == 6 and ch >= 4) or (pb_ch >= 8 and ch >= 6)
+            is_mid = (pb_ch == 6 and 2 <= ch < 4) or (pb_ch >= 8 and 2 <= ch < 6)
+            if is_hi:
+                flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 2500.0, "q": 0.707}}
+            elif is_mid:
+                flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 350.0, "q": 0.707}}
             else:
-                if ch < 2:
-                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Lowpass", "freq": 100.0, "q": 0.707}}
-                elif ch < 4:
-                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 110.0, "q": 0.707}}
-                elif ch < 6:
-                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 450.0, "q": 0.707}}
-                else:
-                    flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Highpass", "freq": 2800.0, "q": 0.707}}
+                flts["chk_band"] = {"type": "Biquad", "parameters": {"type": "Lowpass", "freq": 300.0, "q": 0.707}}
             pipe.clear()
             pipe.append({"type": "Mixer", "name": "chk_solo_mix"})
             pipe.append({"type": "Filter", "channels": list((ch,)), "names": ["chk_pink", "chk_band"]})
+        else:
+            restored = None
+            if bkp.exists():
+                try:
+                    restored = _j.loads(bkp.read_text(encoding="utf-8"))
+                    bkp.unlink(missing_ok=True)
+                except Exception:
+                    restored = None
+            pipe.clear()
+            if restored:
+                pipe.extend(restored)
+            elif pb_ch == 6 and "stereo_a_3vias" in mixs:
+                pipe.append({"type": "Mixer", "name": "stereo_a_3vias"})
+                for ch_i, names in (
+                    (0, ("corte_graves_lp", "ajuste_grave_L")),
+                    (1, ("corte_graves_lp", "ajuste_grave_R")),
+                    (2, ("corte_medios_hp", "corte_medios_lp", "ajuste_medio_L")),
+                    (3, ("corte_medios_hp", "corte_medios_lp", "ajuste_medio_R")),
+                    (4, ("corte_agudos_hp", "ajuste_agudo_L", "ganancia_seguridad_agudos")),
+                    (5, ("corte_agudos_hp", "ajuste_agudo_R", "ganancia_seguridad_agudos")),
+                ):
+                    valid = [n for n in names if n in flts]
+                    if valid:
+                        pipe.append({"type": "Filter", "channels": list((ch_i,)), "names": valid})
+            else:
+                rows = [{"dest": i, "sources": [{"channel": 0 if (i % 2 == 0) else 1, "gain": 0.0, "inverted": False}]} for i in range(pb_ch)]
+                mixs["chk_restore_mix"] = {"channels": {"in": 2, "out": pb_ch}, "mapping": rows}
+                pipe.append({"type": "Mixer", "name": "chk_restore_mix"})
         c.config.validate(cfg)
         c.config.set_active(cfg)
         return jsonify({"ok": True, "action": action, "ch": ch})
@@ -1522,8 +1536,6 @@ def api_channel_check():
         return jsonify({"ok": False, "error": str(exc)})
     finally:
         c.disconnect()
-
-_AB_SLOTS = {"active": "A", "A": None, "B": None}
 
 @dsp_bp.route("/api/ab_compare", methods=("POST",))
 def api_ab_compare():

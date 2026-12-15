@@ -282,12 +282,21 @@ function mountChannelCheckBar() {
   bar.id = "chk-out-bar";
   bar.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;padding:7px 9px;background:rgba(0,0,0,0.28);border:1px solid #1e293b;border-radius:8px;font-size:0.72rem;";
   const lbl = document.createElement("span");
-  lbl.style.color = "#f59e0b";
-  lbl.style.fontWeight = "700";
+  lbl.style.cssText = "color:#f59e0b;font-weight:700;";
   lbl.textContent = "Test salidas (-24 dB):";
   bar.appendChild(lbl);
   const st = document.createElement("span");
   st.style.cssText = "margin-left:6px;color:#94a3b8;";
+  const outBtns = [];
+  const paintActive = activeIdx => {
+    outBtns.forEach((b, idx) => {
+      const on = idx === activeIdx;
+      b.style.background = on ? "#f59e0b" : "";
+      b.style.color = on ? "#0b101b" : "";
+      b.style.fontWeight = on ? "800" : "";
+      b.textContent = on ? ("PROBANDO OUT " + (idx + 1)) : ("OUT " + (idx + 1));
+    });
+  };
   for (let i = 0; i < 8; i++) {
     const btn = document.createElement("button");
     btn.className = "s-btn";
@@ -296,8 +305,17 @@ function mountChannelCheckBar() {
     btn.onclick = async () => {
       const r = await fetch("/api/channel_check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "start", ch: i})});
       const d = await r.json();
-      st.textContent = d.ok ? ("Probando OUT " + (i + 1) + " en banda segura") : (d.error || "Fuera de rango");
+      if (d.ok) {
+        paintActive(i);
+        st.style.color = "#fbbf24";
+        st.textContent = "Activo OUT " + (i + 1) + " a -24 dB (resto silenciado)";
+        if (typeof loadCamillaInspector === "function") loadCamillaInspector();
+      } else {
+        st.style.color = "#f87171";
+        st.textContent = d.error || "Fuera de rango";
+      }
     };
+    outBtns.push(btn);
     bar.appendChild(btn);
   }
   const stopBtn = document.createElement("button");
@@ -307,7 +325,15 @@ function mountChannelCheckBar() {
   stopBtn.onclick = async () => {
     const r = await fetch("/api/channel_check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "stop"})});
     const d = await r.json();
-    st.textContent = d.ok ? "Pipeline normal restaurado" : (d.error || "");
+    if (d.ok) {
+      paintActive(-1);
+      st.style.color = "#4ade80";
+      st.textContent = "Pipeline normal restaurado";
+      if (typeof loadCamillaInspector === "function") loadCamillaInspector();
+    } else {
+      st.style.color = "#f87171";
+      st.textContent = d.error || "";
+    }
   };
   bar.appendChild(stopBtn);
   bar.appendChild(st);
