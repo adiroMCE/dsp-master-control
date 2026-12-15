@@ -67,38 +67,48 @@
 * **Biblioteca de Curvas PEQ por Driver y Canal (Multivía):**
   * Permite guardar curvas personalizadas directamente desde el **Ecualizador Paramétrico** (`Guardar Curva`), importar ficheros `ParametricEQ.txt` exportados desde **REW (Room EQ Wizard)** y asignar una curva predeterminada independiente para cada vía física (`OUT 1 GR L` a `OUT 6 AG R`), ideal para calibrar transductores individuales en sistemas activos multiamplificados.
 
+---
+
+## Capitulo 8. Visor Multifuncion, Ruta de Senal Roon, Pantalla HDMI y Hardware Pi 5
+
+### 8.1. Visor Central de 3 Modos (Solapa 1. ESCUCHA)
+* **Goniometro Estereo + RTA:** Osciloscopio vectorial X/Y de fase junto al analizador de espectro en tiempo real; al cambiar a los otros dos modos, el lienzo RTA se oculta para ceder toda la altura vertical de la tarjeta.
+* **Altavoces Personalizados (L / R) + Vumetros LED:** Muestra imagenes independientes para la caja izquierda (L) y derecha (R) subidas desde 9. CONFIG (util en cajas asimetricas con trompeta o puerto bass-reflex en espejo), flanqueadas por columnas verticales de 20 LEDs por canal en tiempo real.
+* **Portada + Contraportada HD con Lupa:** Consulta el release-group completo en MusicBrainz y Cover Art Archive para localizar la contraportada en cualquier edicion (CD, LP o remaster); si no existe trasera, muestra una fotografia oficial del artista desde Deezer. Al pulsar cualquier caratula se abre un visor panoramico (96vw x 92vh) con zoom por pasos (1x, 2.2x y 3.5x) para leer creditos pequenos.
+* **Contexto Editorial y Enlaces Directos:** Caja de resena con altura elastica (solo activa barra de desplazamiento si el texto excede el alto libre), filtro por apellido del artista en Wikipedia y cuatro accesos directos al disco en curso: Wikipedia, Discogs, AllMusic y MusicBrainz.
+
+### 8.2. Ruta de Senal (Signal Path) y Gestion Activa de Clipping
+* **Precision interna en 64 bits (float64):** Encadenar filtros IIR, FIR, dinamica y procesadores espaciales no degrada la resolucion porque CamillaDSP opera en coma flotante IEEE-754 de 64 bits (mas de 1.500 dB de rango dinamico teorico). Solo degradan la salida el recorte digital por encima de 0.0 dBFS o la saturacion de CPU.
+* **Arbol vertical estilo Roon:** Al pulsar la insignia superior de Ruta de Senal se despliega cada etapa activa diferenciando pasos sin perdida (morado) y procesados DSP (azul cielo).
+* **Auto-Headroom y lectura de pico por tema:** Registra el pico maximo (dBFS) y el margen disponible de la pista en curso (reiniciandolo al cambiar de cancion); si Auto-Headroom esta activo y la salida supera -0.5 dBFS, atenuara el volumen maestro en pasos de -1.5 dB.
+* **Correlacion de Fase:** Barra de correlacion (-1 a +1) situada debajo de los vumetros por via y encima de los 8 botones de Perfiles FIR.
+
+### 8.3. Topologia Sincronizada (2V / 3V / 4V), Calibracion UMIK-1 y Orden PEQ
+* **Sincronizacion por vias:** Al alternar entre 2 vias (4 ch), 3 vias (6 ch) y 4 vias (8 ch) en 9. CONFIG se actualizan el indicador superior (2V / 3V / 4V), las filas de Alineacion Temporal, las columnas de la Matriz de Ruteo en Dinamica Pro, los selectores PEQ y el Pipeline Visual.
+* **Orden automatico por frecuencia (Fc):** Las tarjetas del ecualizador parametrico se ordenan visualmente de izquierda a derecha de menor a mayor frecuencia de corte manteniendo su indice de edicion.
+* **Calibracion del microfono UMIK-1 (.txt / .cal):** Permite cargar o quitar el fichero oficial de calibracion (0 o 90 grados) tanto en 9. CONFIG como en ROOM EQ.
+
+### 8.4. Pantalla Informativa HDMI (/display) y Hardware Raspberry Pi 5 + Studio DAC8x
+* **Salida HDMI en 3 columnas (/display):** Izquierda con portada, creditos y resena con auto-scroll; centro con altavoces L/R, 24 LEDs verticales y Ruta de Senal; derecha con reloj, volumen maestro, telemetria y vumetros de salida por via.
+* **Cableado de video y audio en Pi 5:** La salida de video usa cable Micro-HDMI (Macho) a HDMI estandar (Macho) conectado en HDMI0 (el puerto mas cercano a la toma USB-C de corriente). Para el HiFiBerry Studio DAC8x se emplea manguera DB25 a 8 XLR bajo norma Tascam (AES59), como el Cordial CCFD 1,5 DMT de 1,5 m.
 
 ---
 
-## Capítulo 8. Visor Multifunción, Ruta de Señal Roon, Pantalla HDMI y Migración a Raspberry Pi 5
-* **Visor Central de 3 Modos (Solapa 1. ESCUCHA):**
-  1. **Goniómetro Estéreo + RTA:** Osciloscopio vectorial X/Y de fase y analizador de espectro en tiempo real.
-  2. **Altavoces Personalizados + Vúmetros LED:** Muestra las imágenes reales de tus cajas acústicas izquierda y derecha (configurables desde *9. CONFIG*) flanqueadas por columnas de 20 LEDs verticales en tiempo real.
-  3. **Portada + Contraportada HD con Lupa:** Descarga automáticamente la portada frontal y la contraportada (o fotografía oficial del artista) desde *MusicBrainz Cover Art Archive / Deezer*, permitiendo ampliar cualquiera de ellas a pantalla completa (`1x / 2.2x / 3.5x`) para leer créditos y notas del libreto, además de enlaces directos a *Wikipedia*, *Discogs*, *AllMusic* y *MusicBrainz*.
-* **Ruta de Señal (`Signal Path`) y Protección `Auto-Headroom`:**
-  * CamillaDSP procesa internamente en **coma flotante de 64 bits (`float64`)** sin pérdida de resolución matemática.
-  * Al pulsar la insignia **`★ 64-BIT FLOAT • SIN PÉRDIDA`**, se despliega el diagrama vertical estilo Roon con cada etapa activa.
-  * El interruptor **`Auto-Headroom`** monitoriza el pico máximo de cada pista (`dBFS`) y atenúa suavemente el volumen maestro (`-1.5 dB`) si detecta riesgo de *clipping* (`> -0.5 dBFS`).
-* **Calibración UMIK-1 y Topología Sincronizada (`2V / 3V / 4V`):**
-  * En *9. CONFIG* (y en *6. ROOM EQ*) puedes cargar el fichero `.txt` / `.cal` oficial de tu micrófono **UMIK-1**.
-  * Cambiar entre **2 Vías (4ch)**, **3 Vías (6ch)** y **4 Vías (8ch)** actualiza automáticamente la telemetría superior (`2V/3V/4V`), los canales de *Alineación Temporal*, la *Matriz de Ruteo de Dinámica Pro*, los *Predeterminados PEQ por Canal* y el *Pipeline Visual*.
-* **Pantalla Informativa HDMI (`/display`) y Hardware Raspberry Pi 5 + HiFiBerry Studio DAC8x:**
-  * La ruta **`http://<IP>:5000/display`** ofrece una interfaz pasiva de 3 columnas (Carátula + Reseña con auto-scroll, Altavoces + LEDs + Ruta de Señal, y Volumen + Reloj + Vúmetros por vía) diseñada para salidas HDMI en modo kiosko.
-  * El script **`install_pi5_studio_dac8x.sh`** automatiza la instalación en una **Raspberry Pi 5** con tarjeta **HiFiBerry Studio DAC8x (salida balanceada DB25 estándar Tascam)** y **HQPlayer NAA**.
+## Capitulo 9. Escena Espacial Estereo para 2 Altavoces (8. Dinamica Pro -> D) Escena)
 
+### 9.1. Ubicacion en la Cadena y Motores Conmutables (Pre-Xover)
+* **Arquitectura Pre-Xover:** Se inserta sobre el bus estereo (2 canales) antes del divisor de vias para actuar de forma coherente sobre todas las vias de cada caja y devolver siempre 2 canales al crossover activo. En cajas con trompeta superior (mayor directividad), la cancelacion de diafonia resulta mas nitida al excitar menos reflexiones laterales.
+* **OFF (Bypass):** Elimina las etapas sp3d_ del pipeline activo y deja el recorrido estereo directo sin procesar.
+* **RACE / XTC 3D (Cancelacion de diafonia):** Expande internamente 2ch -> 4ch para enviar a cada canal una copia cruzada del canal opuesto con retardo submuestra (0.04 a 0.60 ms), filtro paso alto (40 a 400 Hz), filtro paso bajo en agudos (1500 a 14000 Hz, tipicamente 4000 a 6000 Hz para evitar aspereza), atenuacion (-14.0 a -1.0 dB), ganancia directa (-6.0 a 0.0 dB) e inversion de polaridad.
+* **Mid/Side Panoramico (M/S Widener):** Separa la senal en Mid (L + R, voces y bajo centrados) y Side (L - R, ambiente y reverberacion). Subir Side (+1.5 a +3.5 dB) con paso alto Mono-Bass en Side (120 a 150 Hz) mantiene los graves centrados mientras abre la escena sin exigir posicion fija de cabeza.
+* **Convolucion Estereo 2x2 (True Stereo):** Carga hasta cuatro impulsos .wav (L->L, R->R, R->L y L->R) desde /home/diro/camilladsp/fir/spatial/ con control de headroom (-12.0 a 0.0 dB) para filtros XTC o binaurales calculados para la sala.
 
----
+### 9.2. Controles Maestros de Mezcla, Comparacion y Foco Central
+* **Crossfade / Mezcla Dry / Wet (0 % a 100 %):** Permite dosificar cuanto efecto espacial mezclas con la senal estereo original para grabaciones muy paneadas (jazz de los 50-60) donde el 100 % resulta exagerado. A nivel interno propaga los canales Dry en paralelo por los mezcladores sp3d_ y los combina con la salida procesada (Wet) en el mezclador final sp3d_post_sum.
+* **Conmutador Solo Side (escucha de la diferencia L - R):** Deja oir unicamente la informacion espacial y de reverberacion de la grabacion para ajustar al milimetro el corte Mono-Bass Side HP y la anchura sin enganarte con el volumen. Sustituye la salida final por (L - R) / 2 en ambos altavoces.
+* **Compensacion automatica de sonoridad (Auto-Gain):** Iguala el nivel percibido al alternar entre OFF (Bypass), RACE / XTC 3D, Mid/Side Panoramico y Convolucion 2x2 para comparar escena real y no diferencias de volumen. Compensa automaticamente la caida de nivel tipica de cada modo (+1.5 dB en race, +1.0 dB en ms y +2.0 dB en conv2x2).
+* **Micro-balance de foco central (+-1.5 dB / +-0.20 ms):** Corrige pequenas asimetrias de sala o de posicion de escucha para clavar la voz solista justo en el centro entre las dos trompetas. Valores positivos inclinan y retardan ligeramente L para desplazar la voz hacia R; valores negativos hacen lo inverso sobre R mediante Delay submuestra.
 
-## Capitulo 9. Escena Espacial Estereo (Solapa 8. Dinamica Pro -> D) Escena)
-* **Ubicacion en la cadena:** Se inserta en el bus estereo previo al divisor de vias (Pre-Xover) y devuelve siempre 2 canales hacia el crossover activo.
-* **Modos conmutables:**
-  1. **OFF (Bypass):** Elimina las etapas sp3d_ del pipeline activo.
-  2. **RACE / XTC 3D:** Cancelacion de diafonia con ramas cruzadas retardadas (Delay submuestra en ms), filtradas (Highpass y Lowpass), atenuadas e invertibles en fase.
-  3. **Mid/Side Panoramico:** Matriz de codificacion/decodificacion Mid (L+R) y Side (L-R) con filtro paso alto Mono-Bass en Side.
-  4. **Convolucion 2x2 True Stereo:** Matriz cruzada con archivos .wav (L->L, R->R, R->L y L->R) almacenados en /home/diro/camilladsp/fir/spatial/ y control de headroom.
-* **Controles maestros y utilidades:**
-  * **Mezcla Dry/Wet (0 % a 100 %):** Propaga los canales Dry en paralelo por los mezcladores sp3d_ para dosificar la mezcla con la senal original.
-  * **Solo Side (L - R):** Monitoriza unicamente la diferencia espacial para ajustar el corte Mono-Bass Side HP y la anchura.
-  * **Auto-Gain:** Compensa nivel percibido (+1.5 dB en RACE, +1.0 dB en Mid/Side y +2.0 dB en Convolucion 2x2).
-  * **Balance Foco (dB y ms):** Micro-ajuste de foco central (+-1.5 dB y +-0.20 ms submuestra).
-  * **Presets y calculadora geometrica:** Ajustes rapidos (Vocal / Acustico, Jazz / Directo, Orquesta / Sala y Estereo Antiguo) y calculo de retardo en ms a partir de la separacion entre cajas y la distancia al oyente en cm.
+### 9.3. Presets Rapidos y Calculadora Geometrica (cm -> ms)
+* **Presets rapidos por tipo de grabacion:** Botones de un clic para Vocal / Acustico (0.16 ms, -6.0 dB), Jazz / Directo (0.22 ms, -4.5 dB), Orquesta / Sala Grande (0.26 ms, -3.5 dB) y Estereo Antiguo / Pan Duro (modo Mid/Side con Mid +1.0 dB, Side -2.5 dB y Side HP 150 Hz).
+* **Calculadora geometrica XTC (cm -> ms):** A partir de la separacion entre cajas (cm), la distancia al oyente (cm) y una distancia interaural de 17.5 cm (0.0875 m por lado a 343 m/s), calcula y aplica directamente el retardo de cancelacion en ms.
