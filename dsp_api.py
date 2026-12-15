@@ -1326,6 +1326,13 @@ def api_pipeline_node():
                 return jsonify({"ok": True, "kind": "filter", "name": name, "data": flts.get(name)})
             if name in mixs:
                 return jsonify({"ok": True, "kind": "mixer", "name": name, "data": mixs.get(name)})
+            low = name.lower()
+            for mk in mixs:
+                if mk.lower() in low or low in mk.lower() or "mixer" in low:
+                    return jsonify({"ok": True, "kind": "mixer", "name": mk, "data": mixs.get(mk)})
+            for fk in flts:
+                if fk.lower() in low or low in fk.lower():
+                    return jsonify({"ok": True, "kind": "filter", "name": fk, "data": flts.get(fk)})
             return jsonify({"ok": False, "error": "Nodo no encontrado"})
         body = request.get_json(silent=True) or {}
         name = (body.get("name") or "").strip()

@@ -46,7 +46,9 @@ async function openPipeNodeEditor(name, rect) {
   hdr.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;";
   const title = document.createElement("strong");
   title.style.color = "#38bdf8";
-  title.textContent = (d.kind === "mixer" ? "Mezclador: " : "Filtro: ") + name;
+  const realName = d.name || name;
+  name = realName;
+  title.textContent = (d.kind === "mixer" ? "Mezclador: " : "Filtro: ") + realName;
   const closeBtn = document.createElement("button");
   closeBtn.className = "s-btn";
   closeBtn.style.cssText = "width:auto;padding:2px 7px;";
@@ -181,7 +183,7 @@ document.addEventListener("click", ev => {
   let el = ev.target;
   let card = null;
   while (el && el !== board) {
-    if (el.tagName === "DIV" && el.style && el.style.minWidth === "105px") {
+    if (el.tagName === "DIV" && el.style && (el.style.minWidth === "105px" || el.style.flexShrink === "0")) {
       card = el;
       break;
     }
