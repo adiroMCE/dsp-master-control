@@ -407,3 +407,50 @@ document.addEventListener("click", ev => {
     setTimeout(refreshUndoLabel, 250);
   }
 });
+
+
+async function refreshDisplaySpatialBadge() {
+  if (!window.location.pathname.includes("/display")) return;
+  let badge = document.getElementById("display-sp3d-badge");
+  if (!badge) {
+    badge = document.createElement("div");
+    badge.id = "display-sp3d-badge";
+    badge.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;padding:4px 12px;border-radius:999px;font-family:monospace;font-size:0.75rem;font-weight:700;background:#0b1120;border:1px solid #334155;color:#cbd5e1;box-shadow:0 4px 14px rgba(0,0,0,0.5);";
+    document.body.appendChild(badge);
+  }
+  try {
+    const r = await fetch("/api/spatial3d");
+    const d = await r.json();
+    if (!d.ok || !d.state) return;
+    const sp = d.state;
+    const mode = String(sp.mode || "off").toLowerCase();
+    const wet = sp.wet_pct ?? 100;
+    if (sp.solo_side) {
+      badge.style.borderColor = "#f59e0b";
+      badge.style.color = "#fbbf24";
+      badge.textContent = "AVISO: SOLO SIDE (L - R) ACTIVO";
+    } else if (mode === "race") {
+      badge.style.borderColor = "#a855f7";
+      badge.style.color = "#d8b4fe";
+      badge.textContent = "ESCENA: RACE 3D · " + wet + "% · " + (sp.delay_ms ?? 0.22) + " ms";
+    } else if (mode === "ms") {
+      badge.style.borderColor = "#38bdf8";
+      badge.style.color = "#7dd3fc";
+      badge.textContent = "ESCENA: M/S · Side " + (sp.side_db ?? 0) + " dB · " + wet + "%";
+    } else if (mode === "conv2x2") {
+      badge.style.borderColor = "#4ade80";
+      badge.style.color = "#86efac";
+      badge.textContent = "ESCENA: CONV 2x2 · " + wet + "%";
+    } else {
+      badge.style.borderColor = "#334155";
+      badge.style.color = "#94a3b8";
+      badge.textContent = "ESCENA: OFF (Estereo directo)";
+    }
+  } catch (e) {}
+}
+if (window.location.pathname.includes("/display")) {
+  document.addEventListener("DOMContentLoaded", () => {
+    refreshDisplaySpatialBadge();
+    setInterval(refreshDisplaySpatialBadge, 2000);
+  });
+}

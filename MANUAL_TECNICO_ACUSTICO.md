@@ -172,3 +172,7 @@
 ### 10.3. Pila Deshacer de los Ultimos 10 Cambios (Deshacer (N))
 * **Proposito:** Revertir al instante un tecleo accidental en el popover flotante de PIPELINE (por ejemplo 50 Hz en lugar de 5000 Hz en un paso alto de agudos).
 * **Funcionamiento interno:** Cada POST /api/pipeline/node guarda una copia profunda de la configuracion previa antes de activar la nueva (conservando los ultimos 10 pasos). Pulsar Deshacer (N) extrae la ultima instantanea, la valida con CamillaDSP, la reactiva y actualiza el tablero.
+
+### 8.5. Insignia de Escena Activa y Aviso de Solo Side en Pantalla HDMI (/display)
+* **Proposito:** Saber desde el sofa si el sistema suena en estereo directo o con procesado espacial Pre-Xover, y evitar escuchar un disco entero con Solo Side activo por descuido.
+* **Funcionamiento interno:** La vista /display consulta /api/spatial3d cada 2 segundos y actualiza una insignia superior fija con el modo activo (OFF, RACE 3D con Dry/Wet y retardo en ms, M/S con ganancia Side y Dry/Wet, o CONV 2x2). Si solo_side esta activo, cambia a borde y texto ambar mostrando AVISO: SOLO SIDE (L - R) ACTIVO.
