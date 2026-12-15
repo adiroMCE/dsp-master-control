@@ -1593,7 +1593,7 @@ def api_display_curves():
         out = []
         for k, v in flts.items():
             p = (v or {}).get("parameters") or {}
-            out.append({"name": k, "type": p.get("type", ""), "freq": p.get("freq"), "gain": p.get("gain"), "q": p.get("q")})
+            out.append({"name": k, "type": p.get("type", ""), "freq": p.get("freq"), "gain": p.get("gain"), "q": p.get("q"), "order": p.get("order"), "delay": p.get("delay")})
         return jsonify({"ok": True, "filters": out})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)})

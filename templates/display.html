@@ -81,3 +81,14 @@ body{background:#060a12 url('/static/img/speaker_L.png') left center/50% 100% no
 .pipe-v{flex:0 0 auto;overflow:visible}
 #d-active-flts{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start;font-family:monospace;font-size:.63rem}
 </style>
+<style>
+html,body{background:#060a12!important}
+.bg-spk{position:fixed;top:0;bottom:0;width:50vw;height:100vh;object-fit:contain;opacity:.22;pointer-events:none;z-index:0;filter:brightness(.85)}
+.disp-grid{position:relative;z-index:1;background:transparent!important}
+.col{background:rgba(11,17,32,.66)!important}
+.panel,.c-box{background:rgba(6,10,18,.64)!important}
+#d-signal-pipe div{font-size:.8rem!important;line-height:1.28}
+#d-active-flts{grid-auto-rows:1fr!important;gap:6px!important;font-size:.72rem!important}
+</style>
+<img class="bg-spk" style="left:0" src="/static/img/speaker_L.png" alt="">
+<img class="bg-spk" style="right:0" src="/static/img/speaker_R.png" alt="">

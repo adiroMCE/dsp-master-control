@@ -175,3 +175,55 @@ function paintRealXover() {
     });
   }
 }
+function fltSvg(fl) {
+  const n = String(fl.name || "").toLowerCase(), t = String(fl.type || "").toLowerCase();
+  let d = "M2,11 H26", col = "#94a3b8";
+  if (n.includes("lp") || t.includes("lowpass")) { d = "M2,5 H13 Q18,5 26,17"; col = "#38bdf8"; }
+  else if (n.includes("hp") || t.includes("highpass")) { d = "M2,17 Q10,5 15,5 H26"; col = "#f59e0b"; }
+  else if (n.includes("peq") || t.includes("peaking")) { d = Number(fl.gain || 0) >= 0 ? "M2,12 Q14,2 26,12" : "M2,10 Q14,20 26,10"; col = "#4ade80"; }
+  else if (fl.delay != null || n.includes("ajuste")) { d = "M4,4 V18 M20,4 V18 M6,11 H18"; col = "#c084fc"; }
+  else if (fl.gain != null) { d = "M2,15 L26,6"; col = "#38bdf8"; }
+  return '<svg width="28" height="20" style="flex-shrink:0"><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2"/></svg>';
+}
+function fltRank(fl) {
+  const n = String(fl.name || "").toLowerCase();
+  if (n.includes("corte_")) return 0;
+  if (n.includes("peq")) return 1;
+  if (n.includes("ganancia")) return 2;
+  return 3;
+}
+function paintRealXover() {
+  const xo = fitCv("d-xover-curve");
+  if (xo) {
+    const xf = _realFlts.filter(fl => fl.freq && /lowpass|highpass|corte_/i.test(String(fl.type) + String(fl.name)));
+    const ord = Math.max(2, Number((xf.at(0) && xf.at(0).order) || 4));
+    const cuts = Array.from(new Set(xf.map(fl => Math.round(Number(fl.freq))))).filter(n => n > 40 && n < 16000).sort((a, b) => a - b);
+    const f1 = cuts.at(0) || 300, f2 = cuts.at(1) || 3000;
+    const segs = cuts.length === 1 ? [["#38bdf8", 0, f1], ["#f59e0b", f1, 0]] : [["#38bdf8", 0, f1], ["#4ade80", f1, f2], ["#f59e0b", f2, 0]];
+    segs.forEach(b => {
+      xo.ctx.strokeStyle = b.at(0);
+      xo.ctx.lineWidth = 2;
+      xo.ctx.beginPath();
+      for (let x = 0; x <= xo.w; x += 3) {
+        const f = 20 * Math.pow(1000, x / xo.w);
+        const lo = b.at(1) ? Math.pow(b.at(1) / f, ord) : 0;
+        const hi = b.at(2) ? Math.pow(f / b.at(2), ord) : 0;
+        const db = -10 * Math.log10((1 + lo) * (1 + hi));
+        const y = 6 + (Math.min(24, -db) / 24) * (xo.h - 12);
+        if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
+      }
+      xo.ctx.stroke();
+    });
+  }
+  const bx = document.getElementById("d-active-flts");
+  if (bx) {
+    bx.textContent = "";
+    _realFlts.slice().sort((a, b) => fltRank(a) - fltRank(b) || String(a.name).localeCompare(String(b.name))).forEach(fl => {
+      const el = document.createElement("div");
+      el.style.cssText = "display:flex;align-items:center;gap:6px;padding:4px 7px;background:rgba(6,10,18,.8);border:1px solid #1e293b;border-radius:6px;color:#e2e8f0;overflow:hidden;";
+      const val = fl.freq ? Math.round(fl.freq) + "Hz" : (fl.delay != null ? fl.delay + "ms" : (fl.gain != null ? Number(fl.gain).toFixed(1) + "dB" : ""));
+      el.innerHTML = fltSvg(fl) + '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + fl.name + (val ? " · " + val : "") + '</span>';
+      bx.appendChild(el);
+    });
+  }
+}
