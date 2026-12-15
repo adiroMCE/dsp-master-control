@@ -227,3 +227,33 @@ function paintRealXover() {
     });
   }
 }
+function paintRealXover() {
+  const xo = fitCv("d-xover-curve");
+  if (!xo) return;
+  const byN = nm => _realFlts.find(f => String(f.name) === nm);
+  const fGL = byN("corte_graves_lp"), fMH = byN("corte_medios_hp");
+  const fML = byN("corte_medios_lp"), fAH = byN("corte_agudos_hp");
+  const lr = (f, fl, hi) => {
+    if (!fl || !fl.freq) return 1;
+    const ord = Math.max(2, Number(fl.order || 4));
+    const r = hi ? (fl.freq / f) : (f / fl.freq);
+    return 1 / (1 + Math.pow(r, ord));
+  };
+  const bands = [
+    ["#38bdf8", f => lr(f, fGL, false)],
+    ["#4ade80", f => lr(f, fMH, true) * lr(f, fML, false)],
+    ["#f59e0b", f => lr(f, fAH, true)]
+  ];
+  bands.forEach(b => {
+    xo.ctx.strokeStyle = b.at(0);
+    xo.ctx.lineWidth = 2;
+    xo.ctx.beginPath();
+    for (let x = 0; x <= xo.w; x += 2) {
+      const f = 20 * Math.pow(1000, x / xo.w);
+      const db = Math.max(-24, 20 * Math.log10(Math.max(1e-3, b.at(1)(f))));
+      const y = 6 + (-db / 24) * (xo.h - 12);
+      if (x === 0) xo.ctx.moveTo(x, y); else xo.ctx.lineTo(x, y);
+    }
+    xo.ctx.stroke();
+  });
+}
