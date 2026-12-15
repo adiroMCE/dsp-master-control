@@ -1484,3 +1484,34 @@ def api_channel_check():
         return jsonify({"ok": False, "error": str(exc)})
     finally:
         c.disconnect()
+
+_AB_SLOTS = {"active": "A", "A": None, "B": None}
+
+@dsp_bp.route("/api/ab_compare", methods=("POST",))
+def api_ab_compare():
+    import copy
+    body = request.get_json(silent=True) or {}
+    action = str(body.get("action") or "toggle")
+    c = get_cdsp()
+    try:
+        cur_cfg = c.config.active()
+        cur_slot = _AB_SLOTS.get("active") or "A"
+        if action == "store":
+            target = "B" if str(body.get("slot") or "B").upper() == "B" else "A"
+            _AB_SLOTS[target] = copy.deepcopy(cur_cfg)
+            return jsonify({"ok": True, "active": cur_slot, "stored": target})
+        _AB_SLOTS[cur_slot] = copy.deepcopy(cur_cfg)
+        nxt = "B" if cur_slot == "A" else "A"
+        if _AB_SLOTS.get(nxt) is None:
+            _AB_SLOTS[nxt] = copy.deepcopy(cur_cfg)
+        vol = float(c.volume.main_volume())
+        nxt_cfg = copy.deepcopy(_AB_SLOTS.get(nxt))
+        c.config.validate(nxt_cfg)
+        c.config.set_active(nxt_cfg)
+        c.volume.set_main_volume(vol)
+        _AB_SLOTS["active"] = nxt
+        return jsonify({"ok": True, "active": nxt, "vol_db": round(vol, 1)})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)})
+    finally:
+        c.disconnect()

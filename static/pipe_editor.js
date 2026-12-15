@@ -314,3 +314,47 @@ function mountChannelCheckBar() {
   board.parentNode.insertBefore(bar, board);
 }
 document.addEventListener("DOMContentLoaded", mountChannelCheckBar);
+
+function mountAbCompareBar() {
+  const helpBtn = document.getElementById("globalHelpBtn");
+  if (!helpBtn || !helpBtn.parentNode || document.getElementById("ab-toggle-btn")) return;
+  const abBtn = document.createElement("button");
+  abBtn.id = "ab-toggle-btn";
+  abBtn.className = "tab-btn";
+  abBtn.title = "Comparar A/B con volumen igualado (Barra espaciadora)";
+  abBtn.textContent = "A/B: A";
+  const saveB = document.createElement("button");
+  saveB.id = "ab-saveb-btn";
+  saveB.className = "tab-btn";
+  saveB.title = "Copiar estado actual a la ranura B";
+  saveB.textContent = "->B";
+  abBtn.onclick = async () => {
+    const r = await fetch("/api/ab_compare", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "toggle"})});
+    const d = await r.json();
+    if (d.ok) {
+      abBtn.textContent = "A/B: " + d.active;
+      if (typeof loadCamillaInspector === "function") loadCamillaInspector();
+    }
+  };
+  saveB.onclick = async () => {
+    const r = await fetch("/api/ab_compare", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "store", slot: "B"})});
+    const d = await r.json();
+    if (d.ok) {
+      saveB.textContent = "B OK";
+      setTimeout(() => { saveB.textContent = "->B"; }, 1100);
+    }
+  };
+  helpBtn.parentNode.insertBefore(abBtn, helpBtn);
+  helpBtn.parentNode.insertBefore(saveB, helpBtn);
+}
+
+document.addEventListener("DOMContentLoaded", mountAbCompareBar);
+document.addEventListener("keydown", ev => {
+  if (ev.code !== "Space" || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+  const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (ev.target && ev.target.isContentEditable)) return;
+  const abBtn = document.getElementById("ab-toggle-btn");
+  if (!abBtn) return;
+  ev.preventDefault();
+  abBtn.click();
+});
