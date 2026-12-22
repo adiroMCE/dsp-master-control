@@ -1,5 +1,5 @@
 from editor_bp import ed_bp
-from dsp_api import dsp_bp
+from dsp_api import dsp_bp, get_signal_rms
 from room_eq import room_bp
 from roon_meta import current_media, start_roon_thread
 from flask import Flask, render_template, jsonify, request
@@ -42,8 +42,7 @@ def status():
         load = round(cdsp.status.processing_load(), 2)
         vol = round(cdsp.volume.main_volume(), 1)
         mute = cdsp.volume.main_mute()
-        cap_rms = cdsp.levels.capture_rms()
-        pb_rms = cdsp.levels.playback_rms()
+        cap_rms, pb_rms = get_signal_rms(cdsp)
         config = cdsp.config.active()
         cdsp.disconnect()
 

@@ -13,6 +13,40 @@ function openTab(n,b){
   document.getElementById("tab-"+n).classList.add("active");
   b.classList.add("active");
 }
+async function openConfigTab(button) {
+  openTab("config", button);
+  renderFullManualInConfig("roomeq");
+  loadSysHealth();
+  loadKioskStatus();
+  try {
+    if (!topologyLoaded) await loadSystemTopology();
+  } catch (error) {
+    const message = document.getElementById("topo-msg");
+    if (message) message.innerText = "Error cargando topología: " + error.message;
+    console.error("No se pudo cargar la topología al abrir CONFIG", error);
+  }
+}
+function topologyProfileLabel() {
+  return currentTopology?.profile ? String(currentTopology.profile).toUpperCase() : "--";
+}
+function updateTopologyStatus() {
+  const text = currentTopology?.profile
+    ? `Topología activa: ${topologyProfileLabel()} · ${currentTopology.channels} salidas`
+      + (currentTopology.sub_mode
+        ? ` · Sub ${currentTopology.sub_mode === "mono" ? "mono" : "estéreo"}`
+        : "")
+    : "Topología activa: cargando...";
+  ["ruteo-topology-status", "crossover-topology-status"].forEach(id => {
+    const status = document.getElementById(id);
+    if (status) status.innerText = text;
+  });
+}
+function activePlaybackDb(pbRms) {
+  if (!Array.isArray(pbRms) || !pbRms.length) return -60;
+  const channels = currentTopology?.active_channels || pbRms.map((_, index) => index);
+  const levels = channels.map(ch => Number(pbRms[ch])).filter(Number.isFinite);
+  return levels.length ? Math.max(...levels) : -60;
+}
 function toggleTheme(){
   const retro = document.body.classList.toggle("retro");
   document.getElementById("themeBtn").innerText=document.body.classList.contains("retro")?"Modo Lab":"Modo Retro";
@@ -178,8 +212,23 @@ function closeXover() { document.getElementById("xoverModal").classList.remove("
 function xoverFamily(type) {
   return String(type || "").startsWith("Butterworth") ? "Butterworth" : "LinkwitzRiley";
 }
+function driverLimitForChannel(ch) {
+  const index = xover3State.findIndex(band => band.chs.includes(ch));
+  return index >= 0 ? driverLimits[index] : null;
+}
+function clampChannelXoverFreq(ch, kind, value) {
+  const limit = driverLimitForChannel(ch);
+  const parsed = Number(value);
+  const freq = Number.isFinite(parsed) ? parsed : (limit?.minHz || 20);
+  if ((kind === "highpass" && freq === 20) || (kind === "lowpass" && freq === 20000)) {
+    return freq;
+  }
+  if (!limit) return Math.max(20, Math.min(20000, Math.round(freq)));
+  return Math.max(limit.minHz, Math.min(limit.maxHz, Math.round(freq)));
+}
 function renderXover() {
   const labels = {highpass:"Paso Alto", lowpass:"Paso Bajo"};
+  const limit = driverLimitForChannel(activeXoverCh);
   document.getElementById("xoverControls").innerHTML = Object.entries(xoverFilters).map(([kind, filter]) => `
     <div class="xover-row">
       <h4>${labels[kind]}</h4>
@@ -195,7 +244,7 @@ function renderXover() {
         </select>
       </label>
       <label>Frecuencia (Hz)
-        <input type="number" min="20" max="20000" step="1" value="${filter.freq}" onchange="updXover('${kind}','freq',this.value)">
+        <input type="number" min="${limit && !((kind === "highpass" && filter.freq === 20) || (kind === "lowpass" && filter.freq === 20000)) ? limit.minHz : 20}" max="${limit && !((kind === "highpass" && filter.freq === 20) || (kind === "lowpass" && filter.freq === 20000)) ? limit.maxHz : 20000}" step="1" value="${filter.freq}" onchange="updXover('${kind}','freq',this.value)">
       </label>
     </div>
   `).join("");
@@ -203,6 +252,7 @@ function renderXover() {
 }
 function updXover(kind, field, value) {
   if (field === "type") xoverFilters[kind][field] = value;
+  else if (field === "freq") xoverFilters[kind][field] = clampChannelXoverFreq(activeXoverCh, kind, value);
   else xoverFilters[kind][field] = Number(value);
   drawXoverCurve();
 }
@@ -463,15 +513,12 @@ function drawScopeAndRta(rmsL, rmsR, pbRms) {
   if (rtaCtx && rtaCanvas) {
     const W = rtaCanvas.width, H = rtaCanvas.height;
     rtaCtx.clearRect(0, 0, W, H);
-    const lowE = Array.isArray(pbRms) && pbRms.length >= 2 ? Math.max(0, (Math.max(pbRms[0], pbRms[1]) + 60) / 60) : avgAmp;
-    const midE = Array.isArray(pbRms) && pbRms.length >= 4 ? Math.max(0, (Math.max(pbRms[2], pbRms[3]) + 60) / 60) : avgAmp * 0.85;
-    const highE = Array.isArray(pbRms) && pbRms.length >= 6 ? Math.max(0, (Math.max(pbRms[4], pbRms[5]) + 60) / 60) : avgAmp * 0.7;
+    const outputEnergy = Math.max(0, (activePlaybackDb(pbRms) + 60) / 60);
 
     const barW = (W - 16) / 24;
     for (let i = 0; i < 24; i++) {
-      const bandBase = i < 8 ? lowE : (i < 16 ? midE : highE);
       const shape = 0.65 + 0.35 * Math.sin(phaseAngle * (0.4 + i * 0.13) + i);
-      const targetH = Math.max(4, Math.min(H - 12, bandBase * shape * (H - 10)));
+      const targetH = Math.max(4, Math.min(H - 12, outputEnergy * shape * (H - 10)));
       rtaBars[i] = targetH > rtaBars[i] ? targetH : rtaBars[i] * 0.84 + targetH * 0.16;
 
       const x = 8 + i * barW;
@@ -758,6 +805,7 @@ async function syncStrips(stripsData = null) {
     ds = await rs.json();
   }
   if (!ds.ok) return;
+  stripCache = Object.fromEntries(ds.outputs.map(output => [output.ch, output]));
   ds.inputs.forEach((v, i) => {
     const label = document.getElementById("in-rms-" + i);
     const bar = document.getElementById("in-bar-" + i);
@@ -776,8 +824,9 @@ async function syncStrips(stripsData = null) {
     const fir = document.getElementById("st-fir-" + o.ch);
     const rms = document.getElementById("st-rms-" + o.ch);
     const bar = document.getElementById("st-bar-" + o.ch);
-    if (input0) input0.classList.toggle("on", o.in_ch === 0);
-    if (input1) input1.classList.toggle("on", o.in_ch === 1);
+    const inputChannels = Array.isArray(o.in_chs) ? o.in_chs : [o.in_ch];
+    if (input0) input0.classList.toggle("on", inputChannels.includes(0));
+    if (input1) input1.classList.toggle("on", inputChannels.includes(1));
     if (delay) delay.innerText = o.delay.toFixed(2);
     if (gain) gain.innerText = o.gain.toFixed(1);
     if (inverted) inverted.classList.toggle("inv", o.inverted);
@@ -804,7 +853,7 @@ async function updateAll() {
   try {
     const r = await fetch("/api/status"), d = await r.json();
     if (d.ok) {
-      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${typeof activeWaysCount!=="undefined"?activeWaysCount:3}V | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
+      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${topologyProfileLabel()} | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mBtn = document.getElementById("main-mute"); mBtn.classList.toggle("muted", d.mute); mBtn.innerText = d.mute ? "MUTE ON" : "SONIDO";
       d.pb_rms.forEach((db, i) => { const b = document.getElementById("m" + i); if (b) { const sDb = (typeof applyVuSens === "function") ? applyVuSens(db) : db; b.style.height = (db <= -65 ? 0 : Math.max(0, Math.min(100, ((sDb + 60) / 60) * 100))) + "%"; } });
@@ -820,7 +869,7 @@ async function updateAll() {
       studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(0.5, studioRtaPeaks[idx] - 0.12);
     }
   }
-  if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if(typeof drawXoverRta==='function') drawXoverRta(d.pb_rms);
+  if (typeof updateMonPro === 'function' && monProSource === 'dsp') updateMonPro(d.pb_rms, d.cap_rms); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1])); if (typeof drawDynamicsCharts === 'function') drawDynamicsCharts(Math.max(d.cap_rms[0], d.cap_rms[1]));
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]); updateSignalPathBadge(d);
       if (d.media) {
         document.getElementById("track-title").innerText = d.media.title;
@@ -856,7 +905,7 @@ async function fastTelemetryTick() {
   try {
     const r = await fetch("/api/status"), d = await r.json();
     if (d.ok) {
-      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${typeof activeWaysCount!=="undefined"?activeWaysCount:3}V | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
+      document.getElementById("telemetry").innerText = `DSP: ${d.state} | ${topologyProfileLabel()} | ${d.rate/1000}kHz | CPU: ${d.load}% | ${d.temp}C`;
       currentVol = d.volume; document.getElementById("vol-val").innerText = d.volume.toFixed(1) + " dB";
       const mb = document.getElementById("main-mute"); if (mb) { mb.innerText = d.mute ? "MUTE ON" : "SONIDO"; mb.classList.toggle("muted", d.mute); }
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
@@ -874,7 +923,7 @@ async function fastTelemetryTick() {
         }
       }
       drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms);
-      if (typeof drawStudioRta === 'function') drawStudioRta(d.pb_rms); if (typeof drawXoverRta === 'function') drawXoverRta(d.pb_rms);
+      if (typeof drawStudioRta === 'function') drawStudioRta(d.pb_rms);
       if (Array.isArray(d.pb_rms) && monProSource === 'dsp') {
         const lE = d.pb_rms.length >= 2 ? Math.max(0.02, (Math.max(d.pb_rms[0], d.pb_rms[1]) + 60) / 60) : 0.02;
         const mE = d.pb_rms.length >= 4 ? Math.max(0.02, (Math.max(d.pb_rms[2], d.pb_rms[3]) + 60) / 60) : 0.02;
@@ -969,6 +1018,73 @@ async function savePermanentYaml(){
   m.innerText=d.ok?"Guardado permanente en crossover_3vias.yml (.bak creado).":`Error: ${d.error}`;
 }
 
+async function saveActiveYaml(){
+  const message=document.getElementById("active-yaml-msg");
+  message.innerText="Validando y guardando configuración activa...";
+  try{
+    const response=await fetch("/api/save_active_yaml",{method:"POST"});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||"No se pudo guardar el YAML activo");
+    message.innerText="Configuración activa validada y guardada en active_config.yml.";
+    message.style.color="#4ade80";
+  }catch(error){
+    message.innerText=`Error: ${error.message}`;
+    message.style.color="#ef4444";
+  }
+}
+
+async function loadSysHealth(){
+  const message=document.getElementById("sys-health-msg");
+  try{
+    const response=await fetch("/api/sys_health");
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||"No se pudo consultar la salud del sistema");
+    const paint=(id,text,alert)=>{const node=document.getElementById(id);node.innerText=text;node.style.color=alert?"#ef4444":"#4ade80";};
+    paint("sys-health-temp",`${data.temperature_c.toFixed(1)} °C`,data.temperature_c>=75);
+    paint("sys-health-ram",`${data.ram_used_mb.toFixed(0)} / ${data.ram_total_mb.toFixed(0)} MB (${data.ram_percent.toFixed(1)}%)`,data.ram_percent>=80);
+    paint("sys-health-swap",`${data.swap_used_mb.toFixed(0)} / ${data.swap_total_mb.toFixed(0)} MB (${data.swap_percent.toFixed(1)}%)`,data.swap_percent>=20);
+    paint("sys-health-load",data.load1.toFixed(2),data.load1>=3.0);
+    paint("sys-health-throttled",data.throttled===null?"No disponible":`${data.throttled?"Activo":"No"}${data.throttled_value?` (${data.throttled_value})`:""}`,data.throttled!==false);
+    message.innerText=data.throttled_error?`Error de vcgencmd: ${data.throttled_error}`:"";
+    message.style.color=data.throttled_error?"#ef4444":"var(--muted)";
+  }catch(error){
+    message.innerText=`Error: ${error.message}`;
+    message.style.color="#ef4444";
+  }
+}
+
+async function loadKioskStatus(){
+  const stateNode=document.getElementById("kiosk-state"),message=document.getElementById("kiosk-msg");
+  try{
+    const response=await fetch("/api/kiosk");
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||"No se pudo consultar hdmi-kiosk.service");
+    stateNode.innerText=data.state;
+    stateNode.style.color=data.active?"#4ade80":data.state==="failed"?"#ef4444":"var(--muted)";
+    message.innerText="";
+  }catch(error){
+    stateNode.innerText="Error";
+    stateNode.style.color="#ef4444";
+    message.innerText=error.message;
+  }
+}
+
+async function setKioskState(action){
+  const message=document.getElementById("kiosk-msg");
+  message.innerText=action==="start"?"Iniciando pantalla HDMI...":"Parando pantalla HDMI...";
+  try{
+    const response=await fetch("/api/kiosk",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||"No se pudo cambiar el estado de la pantalla HDMI");
+    const stateNode=document.getElementById("kiosk-state");
+    stateNode.innerText=data.state;
+    stateNode.style.color=data.active?"#4ade80":data.state==="failed"?"#ef4444":"var(--muted)";
+    message.innerText=data.active?"Pantalla HDMI activa.":"Pantalla HDMI parada.";
+  }catch(error){
+    message.innerText=`Error: ${error.message}`;
+    message.style.color="#ef4444";
+  }
+}
 
 const isoFreqs31 = [25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
 let studioRtaLevels = new Array(30).fill(4), studioRtaPeaks = new Array(30).fill(4);
@@ -981,7 +1097,9 @@ function studioYToDb(y, H) { return Math.round((14 - Math.max(0, Math.min(1, y /
 
 async function initRtaEqTab() {
   const tabs = document.getElementById("studio-ch-tabs");
-  if (tabs && tabs.innerHTML === "") tabs.innerHTML = stripNames.map((n, i) => `<button class="tab-btn ${i===0?'active':''}" id="st-tab-${i}" onclick="selectStudioCh(${i})">${n}</button>`).join("");
+  studioActiveCh = Math.max(0, Math.min(studioActiveCh, stripNames.length - 1));
+  if (tabs) tabs.innerHTML = stripNames.map((n, i) => `<button class="tab-btn ${i===studioActiveCh?'active':''}" id="st-tab-${i}" onclick="selectStudioCh(${i})">${n}</button>`).join("");
+  studioAllBands = {};
   for (let c = 0; c < stripNames.length; c++) {
     try { const r = await fetch("/api/peq/" + c), d = await r.json(); studioAllBands[c] = (d.ok && d.bands.length) ? d.bands : []; } catch (e) {}
   }
@@ -1017,19 +1135,32 @@ async function studioSavePeq() {
 
 
 let xover3State = [
-  {name:"1. GRAVES (LOW)", chs:[0,1], color:"#f87171", hp:{on:true, freq:30, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:250, order:4, type:"LinkwitzRiley"}},
-  {name:"2. MEDIOS (MID)", chs:[2,3], color:"#4ade80", hp:{on:true, freq:250, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:2800, order:4, type:"LinkwitzRiley"}},
-  {name:"3. AGUDOS (HIGH)", chs:[4,5], color:"#38bdf8", hp:{on:true, freq:2800, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:20000, order:4, type:"LinkwitzRiley"}}
+  {name:"1. GRAVES (LOW)", role:"low", chs:[0,1], color:"#f87171", hp:{on:true, freq:30, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:250, order:4, type:"LinkwitzRiley"}},
+  {name:"2. MEDIOS (MID)", role:"mid", chs:[2,3], color:"#4ade80", hp:{on:true, freq:250, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:2800, order:4, type:"LinkwitzRiley"}},
+  {name:"3. AGUDOS (HIGH)", role:"high", chs:[4,5], color:"#38bdf8", hp:{on:true, freq:2800, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:20000, order:4, type:"LinkwitzRiley"}}
 ];
 let xover3Drag = null, xover3Bound = false;
 
 async function initXover3Tab() {
+  if (!topologyLoaded) await loadSystemTopology();
   for (let w = 0; w < xover3State.length; w++) {
     try {
       const r = await fetch("/api/xover/" + xover3State[w].chs[0]), d = await r.json();
       if (d.ok && d.filters) {
-        if (d.filters.highpass) { xover3State[w].hp.freq = Number(d.filters.highpass.freq)||xover3State[w].hp.freq; xover3State[w].hp.order = Number(d.filters.highpass.order)||4; xover3State[w].hp.type = xoverFamily(d.filters.highpass.type); xover3State[w].hp.on = xover3State[w].hp.freq > 20; }
-        if (d.filters.lowpass) { xover3State[w].lp.freq = Number(d.filters.lowpass.freq)||xover3State[w].lp.freq; xover3State[w].lp.order = Number(d.filters.lowpass.order)||4; xover3State[w].lp.type = xoverFamily(d.filters.lowpass.type); xover3State[w].lp.on = xover3State[w].lp.freq < 20000; }
+        if (d.filters.highpass) {
+          const freq = Number(d.filters.highpass.freq);
+          xover3State[w].hp.freq = freq <= 20 ? 20 : clampWayFreq(w, freq);
+          xover3State[w].hp.order = Number(d.filters.highpass.order)||4;
+          xover3State[w].hp.type = xoverFamily(d.filters.highpass.type);
+          xover3State[w].hp.on = freq > 20;
+        }
+        if (d.filters.lowpass) {
+          const freq = Number(d.filters.lowpass.freq);
+          xover3State[w].lp.freq = freq >= 20000 ? 20000 : clampWayFreq(w, freq);
+          xover3State[w].lp.order = Number(d.filters.lowpass.order)||4;
+          xover3State[w].lp.type = xoverFamily(d.filters.lowpass.type);
+          xover3State[w].lp.on = freq < 20000;
+        }
       }
     } catch (e) {}
   }
@@ -1040,8 +1171,8 @@ async function initXover3Tab() {
 function toggleXover3Side(w, side) {
   xover3State[w][side].on = !xover3State[w][side].on;
   if (!xover3State[w][side].on) xover3State[w][side].freq = side === "hp" ? 20 : 20000;
-  else if (side === "hp" && xover3State[w].hp.freq <= 20) xover3State[w].hp.freq = w===0?30:(w===1?250:2800);
-  else if (side === "lp" && xover3State[w].lp.freq >= 20000) xover3State[w].lp.freq = w===0?250:(w===1?2800:19500);
+  else if (side === "hp" && xover3State[w].hp.freq <= 20) xover3State[w].hp.freq = clampWayFreq(w, w===0?30:(w===1?250:2800));
+  else if (side === "lp" && xover3State[w].lp.freq >= 20000) xover3State[w].lp.freq = clampWayFreq(w, w===0?250:(w===1?2800:19500));
   renderXover3Cards();
 }
 
@@ -1062,21 +1193,27 @@ function setXover3Freq(w, side, val) {
 async function applyXover3All() {
   const msg = document.getElementById("xover3-msg");
   if (msg) msg.innerText = "Aplicando...";
-  for (let w = 0; w < xover3State.length; w++) {
-    const st = xover3State[w];
+  for (const st of xover3State) {
     const filters = {
       highpass: {type: st.hp.type, freq: st.hp.on ? st.hp.freq : 20, order: st.hp.order},
       lowpass: {type: st.lp.type, freq: st.lp.on ? st.lp.freq : 20000, order: st.lp.order}
     };
-    for (const ch of st.chs) {
-      await fetch("/api/xover/" + ch, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({filters})});
+    const response = await fetch("/api/xover/" + st.chs[0], {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({filters})
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) {
+      if (msg) msg.innerText = "Error: " + (data.error || "No se pudo aplicar el crossover");
+      return;
     }
   }
-  if (msg) msg.innerText = "✓ Crossover 3-Vias aplicado";
+  if (msg) msg.innerText = "✓ Crossover aplicado";
   setTimeout(() => { if (msg) msg.innerText = ""; }, 2200);
 }
 
-window.onload = async () => {
+document.addEventListener("DOMContentLoaded", async () => {
   try {
     await loadSystemTopology();
   } catch (error) {
@@ -1087,7 +1224,7 @@ window.onload = async () => {
   updateAll();
   loadFirProfile();
   loadPresets();
-};
+}, {once:true});
 
 
 
@@ -1126,13 +1263,12 @@ function bindStudioEqEvents() {
 function drawStudioRta(pbRms) {
   const cv = document.getElementById("studioRtaCanvas"); if (!cv || !cv.offsetParent) return;
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height; ctx.clearRect(0,0,W,H); ctx.font="10px monospace"; ctx.textAlign="center";
-  const lE = Array.isArray(pbRms)&&pbRms.length>=2 ? Math.max(0.05,(Math.max(pbRms[0],pbRms[1])+60)/60) : 0.08;
-  const mE = Array.isArray(pbRms)&&pbRms.length>=4 ? Math.max(0.05,(Math.max(pbRms[2],pbRms[3])+60)/60) : 0.08;
-  const hE = Array.isArray(pbRms)&&pbRms.length>=6 ? Math.max(0.05,(Math.max(pbRms[4],pbRms[5])+60)/60) : 0.08;
+  const selectedDb = Number(pbRms?.[studioActiveCh]);
+  const selectedEnergy = Number.isFinite(selectedDb) ? Math.max(0.05, (selectedDb + 60) / 60) : 0.08;
   const colW = (W - 60) / isoFreqs31.length;
   isoFreqs31.forEach((f, idx) => {
     const x = studioFreqToX(f, W); ctx.fillStyle = "#7c8ba3"; ctx.fillText(f>=1000?(f/1000)+"K":String(f), x, 12);
-    const base = idx<9?lE:(idx<21?mE:hE), mod = 0.62 + 0.38*Math.sin(phaseAngle*(0.35+idx*0.11)+idx*0.7);
+    const base = selectedEnergy, mod = 0.62 + 0.38*Math.sin(phaseAngle*(0.35+idx*0.11)+idx*0.7);
     let eqBoost = 0; (studioAllBands[studioActiveCh] || []).forEach(b => eqBoost += bandGainAt(b, f));
     const eqFactor = Math.max(0.25, Math.min(2.2, Math.pow(10, eqBoost / 28)));
     const tSeg = Math.max(1, Math.min(16, Math.round(base * mod * eqFactor * 32)));
@@ -1180,28 +1316,6 @@ function drawStudioEq() {
   });
 }
 
-function drawXoverRta(pb) {
-  const cv = document.getElementById("xoverRtaCanvas"); if (!cv || !cv.offsetParent) return;
-  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height; ctx.clearRect(0,0,W,H); ctx.font="10px monospace"; ctx.textAlign="center";
-  const lE = Array.isArray(pb)&&pb.length>=2 ? Math.max(0.05,(Math.max(pb[0],pb[1])+60)/60) : 0.08;
-  const mE = Array.isArray(pb)&&pb.length>=4 ? Math.max(0.05,(Math.max(pb[2],pb[3])+60)/60) : 0.08;
-  const hE = Array.isArray(pb)&&pb.length>=6 ? Math.max(0.05,(Math.max(pb[4],pb[5])+60)/60) : 0.08;
-  const colW = (W - 60) / isoFreqs31.length;
-  isoFreqs31.forEach((f, idx) => {
-    const x = studioFreqToX(f, W); ctx.fillStyle = "#7c8ba3"; ctx.fillText(f>=1000?(f/1000)+"K":String(f), x, 12);
-    const base = idx<9?lE:(idx<21?mE:hE), mod = 0.62 + 0.38*Math.sin(phaseAngle*(0.35+idx*0.11)+idx*0.7);
-    const tSeg = Math.max(1, Math.min(32, Math.round(base * mod * 32)));
-    studioRtaLevels[idx] = tSeg > studioRtaLevels[idx] ? tSeg : studioRtaLevels[idx]*0.85 + tSeg*0.15;
-    studioRtaPeaks[idx] = studioRtaLevels[idx] > studioRtaPeaks[idx] ? studioRtaLevels[idx] : Math.max(1, studioRtaPeaks[idx]-0.12);
-    const bw = Math.max(8, colW - 4), sH = (H - 24) / 32;
-    for (let s = 0; s < 32; s++) {
-      const act = s < Math.round(studioRtaLevels[idx]) || s === Math.round(studioRtaPeaks[idx]);
-      ctx.fillStyle = act ? (s>26?"#38bdf8":"#2dd4bf") : "rgba(30,48,68,0.45)";
-      ctx.fillRect(x - bw/2, H - 5 - (s+1)*sH, bw, Math.max(1.5, sH - 1.2));
-    }
-  });
-}
-
 function renderXover3Cards() {
   const wrap = document.getElementById("xover3-cards"); if (!wrap) return;
   wrap.innerHTML = xover3State.map((w, i) => `
@@ -1217,8 +1331,8 @@ function renderXover3Cards() {
         <span class="lbl-r">LP Xover</span>
 
         <span class="lbl-l">Frequency</span>
-        <div class="xcell amber"><input type="number" min="20" max="20000" value="${w.hp.freq}" onchange="setXover3Freq(${i},'hp',this.value)"></div>
-        <div class="xcell amber"><input type="number" min="20" max="20000" value="${w.lp.freq}" onchange="setXover3Freq(${i},'lp',this.value)"></div>
+        <div class="xcell amber"><input type="number" min="${w.hp.on ? driverLimits[i].minHz : 20}" max="${w.hp.on ? driverLimits[i].maxHz : 20000}" value="${w.hp.freq}" onchange="setXover3Freq(${i},'hp',this.value)"></div>
+        <div class="xcell amber"><input type="number" min="${w.lp.on ? driverLimits[i].minHz : 20}" max="${w.lp.on ? driverLimits[i].maxHz : 20000}" value="${w.lp.freq}" onchange="setXover3Freq(${i},'lp',this.value)"></div>
         <span class="lbl-r">Frequency</span>
 
         <span class="lbl-l">Filter Type</span>
@@ -1333,11 +1447,13 @@ function bindXover3Events() {
 
 
 const defaultDriverLimits = [
-  {name:"1. GRAVES (LOW)", minHz:20, maxHz:800},
-  {name:"2. MEDIOS (MID)", minHz:120, maxHz:6000},
-  {name:"3. AGUDOS (HIGH)", minHz:1500, maxHz:20000}
+  {role:"low", name:"GRAVES (LOW)", minHz:20, maxHz:800},
+  {role:"mid", name:"MEDIOS (MID)", minHz:120, maxHz:6000},
+  {role:"high", name:"AGUDOS (HIGH)", minHz:1500, maxHz:20000},
+  {role:"sub", name:"SUBGRAVE (SUB)", minHz:20, maxHz:150},
+  {role:"sup", name:"SUP", minHz:12000, maxHz:20000}
 ];
-let driverLimits = JSON.parse(localStorage.getItem("dspDriverLimits") || "null") || defaultDriverLimits;
+let driverLimits = defaultDriverLimits;
 
 function clampWayFreq(w, freq) {
   const lim = driverLimits[w] || {minHz: 20, maxHz: 20000};
@@ -1347,31 +1463,61 @@ function clampWayFreq(w, freq) {
 
 function renderDriverLimits() {
   const box = document.getElementById("driver-limits-list"); if (!box) return;
+  if (!topologyLoaded) return;
   box.innerHTML = driverLimits.map((l, i) => `
     <div style="display:grid;grid-template-columns:180px 1fr 1fr;gap:14px;align-items:center;background:rgba(0,0,0,0.28);border:1px solid var(--border);border-radius:8px;padding:12px;">
-      <strong style="color:${xover3State[i].color};">${l.name}</strong>
+      <strong style="color:${xover3State[i]?.color || "var(--accent)"};">${l.name}</strong>
       <label style="display:flex;flex-direction:column;gap:4px;font-size:0.76rem;color:var(--muted);">Limite Inferior HP (Hz)
-        <input type="number" id="lim-min-${i}" min="20" max="20000" value="${l.minHz}" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:7px;border-radius:6px;font-family:monospace;">
+        <input type="number" id="lim-min-${i}" min="20" max="20000" step="1" value="${l.minHz}" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:7px;border-radius:6px;font-family:monospace;">
       </label>
       <label style="display:flex;flex-direction:column;gap:4px;font-size:0.76rem;color:var(--muted);">Limite Superior LP (Hz)
-        <input type="number" id="lim-max-${i}" min="20" max="20000" value="${l.maxHz}" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:7px;border-radius:6px;font-family:monospace;">
+        <input type="number" id="lim-max-${i}" min="20" max="20000" step="1" value="${l.maxHz}" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:7px;border-radius:6px;font-family:monospace;">
       </label>
     </div>
   `).join("");
 }
 
-function saveDriverLimits() {
-  for (let i = 0; i < driverLimits.length; i++) {
-    const mn = Math.max(20, Math.min(19900, Number(document.getElementById("lim-min-"+i).value) || 20));
-    const mx = Math.max(mn + 10, Math.min(20000, Number(document.getElementById("lim-max-"+i).value) || 20000));
-    driverLimits[i] = {name: driverLimits[i].name, minHz: mn, maxHz: mx};
-    xover3State[i].hp.freq = clampWayFreq(i, xover3State[i].hp.freq);
-    xover3State[i].lp.freq = clampWayFreq(i, xover3State[i].lp.freq);
+function driverRolesForProfile(profile) {
+  const roles = {
+    "2v": ["low", "high"],
+    "2v+sub": ["low", "high", "sub"],
+    "3v": ["low", "mid", "high"],
+    "3v+sub": ["low", "mid", "high", "sub"],
+    "4v": ["low", "mid", "high", "sup"]
+  };
+  return (roles[profile] || []).slice().sort((a, b) =>
+    ({sub:0, low:1, mid:2, high:3, sup:4}[a] - {sub:0, low:1, mid:2, high:3, sup:4}[b])
+  );
+}
+
+function readDriverLimitsForTopology(profile) {
+  const limits = [];
+  for (const role of driverRolesForProfile(profile)) {
+    const bandIndex = xover3State.findIndex(band => band.role === role);
+    const current = driverLimits.find(limit => limit.role === role)
+      || defaultDriverLimits.find(limit => limit.role === role);
+    const minInput = bandIndex >= 0 ? document.getElementById("lim-min-" + bandIndex) : null;
+    const maxInput = bandIndex >= 0 ? document.getElementById("lim-max-" + bandIndex) : null;
+    const minHz = Math.round(Number(minInput?.value ?? current.minHz));
+    const maxHz = Math.round(Number(maxInput?.value ?? current.maxHz));
+    if (
+      !Number.isFinite(minHz) || !Number.isFinite(maxHz)
+      || minHz < 20 || minHz >= maxHz || maxHz > 20000
+    ) {
+      throw new Error(`Rango de frecuencia no válido para ${current.name}`);
+    }
+    limits.push({
+      role,
+      name:current.name,
+      minHz,
+      maxHz
+    });
   }
-  localStorage.setItem("dspDriverLimits", JSON.stringify(driverLimits));
-  const m = document.getElementById("limits-msg");
-  if (m) m.innerText = "✓ Limites de proteccion guardados y aplicados.";
-  renderXover3Cards();
+  return limits;
+}
+
+function saveDriverLimits() {
+  return setSystemTopology();
 }
 
 function xoverNodeCoords(w, side, flt, W, H) {
@@ -1389,43 +1535,65 @@ let currentWays = 3;
 function applyTopologyToUI(ways, topology = {}) {
   currentWays = Number(ways);
   currentTopology = topology;
+  updateTopologyStatus();
   if (Array.isArray(topology.outputs)) stripNames = topology.outputs.slice();
   document.documentElement.style.setProperty("--num-outs", stripNames.length || currentWays * 2);
-  [2, 3, 4].forEach(w => {
-    const b = document.getElementById("topo-btn-" + w);
-    if (b) b.classList.toggle("active", w === currentWays);
-  });
+  const profileSelect = document.getElementById("topo-profile");
+  if (profileSelect && topology.profile) profileSelect.value = topology.profile;
+  const subMode = document.getElementById("topo-sub-mode");
+  if (subMode && topology.sub_mode) subMode.value = topology.sub_mode;
+  const subCutoff = document.getElementById("topo-sub-freq");
+  const subFreq = topology.sub_freq ?? topology.sub_cutoff_hz;
+  if (subCutoff && Number.isFinite(Number(subFreq))) subCutoff.value = subFreq;
+  const subInverted = document.getElementById("topo-sub-inv");
+  if (subInverted) subInverted.checked = Boolean(topology.sub_inverted);
+  updateTopologyControls();
 
-  if (currentWays === 2) {
-    xover3State = [
-      {name:"1. GRAVES (LOW)", chs:[0,1], color:"#f87171", hp:{on:true, freq:25, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:2000, order:4, type:"LinkwitzRiley"}},
-      {name:"2. AGUDOS (HIGH)", chs:[2,3], color:"#38bdf8", hp:{on:true, freq:2000, order:4, type:"LinkwitzRiley"}, lp:{on:false, freq:20000, order:4, type:"LinkwitzRiley"}}
-    ];
-    driverLimits = [
-      {name:"1. GRAVES (LOW)", minHz:20, maxHz:5000},
-      {name:"2. AGUDOS (HIGH)", minHz:1000, maxHz:20000}
-    ];
-  } else if (currentWays === 4) {
-    xover3State = [
-      {name:"1. SUBGRAVE (SUB)", chs:[0,1], color:"#c084fc", hp:{on:true, freq:20, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:80, order:4, type:"LinkwitzRiley"}},
-      {name:"2. GRAVES (LOW)", chs:[2,3], color:"#f87171", hp:{on:true, freq:80, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:350, order:4, type:"LinkwitzRiley"}},
-      {name:"3. MEDIOS (MID)", chs:[4,5], color:"#4ade80", hp:{on:true, freq:350, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:3200, order:4, type:"LinkwitzRiley"}},
-      {name:"4. AGUDOS (HIGH)", chs:[6,7], color:"#38bdf8", hp:{on:true, freq:3200, order:4, type:"LinkwitzRiley"}, lp:{on:false, freq:20000, order:4, type:"LinkwitzRiley"}}
-    ];
-    driverLimits = [
-      {name:"1. SUBGRAVE (SUB)", minHz:20, maxHz:250},
-      {name:"2. GRAVES (LOW)", minHz:40, maxHz:1200},
-      {name:"3. MEDIOS (MID)", minHz:150, maxHz:7000},
-      {name:"4. AGUDOS (HIGH)", minHz:1500, maxHz:20000}
-    ];
-  } else {
-    xover3State = [
-      {name:"1. GRAVES (LOW)", chs:[0,1], color:"#f87171", hp:{on:true, freq:30, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:300, order:4, type:"LinkwitzRiley"}},
-      {name:"2. MEDIOS (MID)", chs:[2,3], color:"#4ade80", hp:{on:true, freq:300, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:3000, order:4, type:"LinkwitzRiley"}},
-      {name:"3. AGUDOS (HIGH)", chs:[4,5], color:"#38bdf8", hp:{on:true, freq:3000, order:4, type:"LinkwitzRiley"}, lp:{on:false, freq:20000, order:4, type:"LinkwitzRiley"}}
-    ];
-    driverLimits = JSON.parse(localStorage.getItem("dspDriverLimits") || "null") || defaultDriverLimits;
-  }
+  const roleColors = {low:"#f87171", mid:"#4ade80", high:"#38bdf8", sub:"#c084fc", sup:"#fbbf24"};
+  xover3State = (topology.bands || []).map((band, index) => {
+    const wayFreqs = (topology.way_freqs || {})[band.role] || {};
+    const wayTypes = (topology.way_types || {})[band.role] || {};
+    const filterState = kind => {
+      const source = band[kind] || {};
+      const details = wayTypes[kind] || {};
+      return {
+        on: details.on ?? source.on ?? false,
+        freq: Number(wayFreqs[kind] ?? source.freq ?? (kind === "highpass" ? 20 : 20000)),
+        order: Number(details.order ?? source.order ?? 4),
+        type: details.type || source.type || "LinkwitzRiley"
+      };
+    };
+    return {
+      name:`${index + 1}. ${band.name}`,
+      role:band.role,
+      chs:Array.isArray(band.channels) ? band.channels.slice() : [],
+      color:roleColors[band.role] || bandColors[index % bandColors.length],
+      hp:filterState("highpass"),
+      lp:filterState("lowpass")
+    };
+  });
+  const apiLimits = Array.isArray(topology.driver_limits) ? topology.driver_limits : [];
+  driverLimits = xover3State.map((band, index) => {
+    const apiLimit = apiLimits.find(limit => limit.role === band.role) || apiLimits[index];
+    const defaultLimit = defaultDriverLimits.find(limit => limit.role === band.role);
+    const limit = apiLimit || defaultLimit || {
+      name:band.name,
+      minHz:Math.max(20, Math.round(band.hp.freq)),
+      maxHz:Math.min(20000, Math.max(Math.round(band.lp.freq), Math.round(band.hp.freq) + 10))
+    };
+    const minHz = Number(limit.minHz ?? limit.min_hz);
+    const maxHz = Number(limit.maxHz ?? limit.max_hz);
+    return {
+      role:band.role,
+      name:band.name,
+      minHz:Number.isFinite(minHz) ? minHz : Math.max(20, Math.round(band.hp.freq)),
+      maxHz:Number.isFinite(maxHz) ? maxHz : Math.min(20000, Math.max(Math.round(band.lp.freq), Math.round(band.hp.freq) + 10))
+    };
+  });
+  xover3State.forEach((band, index) => {
+    band.hp.freq = band.hp.on ? clampWayFreq(index, band.hp.freq) : 20;
+    band.lp.freq = band.lp.on ? clampWayFreq(index, band.lp.freq) : 20000;
+  });
 
   // Reconstruir paneles dinamicos
   const sb = document.getElementById("strips-board"); if (sb) sb.innerHTML = "";
@@ -1438,6 +1606,7 @@ function applyTopologyToUI(ways, topology = {}) {
       const color = label.includes("SUB") ? "#c084fc"
         : label.includes("GR") ? "var(--graves)"
         : label.includes("MD") ? "var(--medios)"
+        : label.includes("SUP") ? "#fbbf24"
         : "var(--agudos)";
       return `<div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m${i}" style="background:${color}"></div></div><span>${label}</span></div>`;
     }).join("");
@@ -1445,7 +1614,14 @@ function applyTopologyToUI(ways, topology = {}) {
   buildStrips();
   buildAlignBoard(); if(typeof syncDelayRefOptions==='function') syncDelayRefOptions();
   renderDriverLimits();
+  bindXover3Events();
   renderXover3Cards();
+}
+
+function updateTopologyControls() {
+  const profile = document.getElementById("topo-profile")?.value || "";
+  const controls = document.getElementById("topology-sub-controls");
+  if (controls) controls.style.display = profile.endsWith("+sub") ? "grid" : "none";
 }
 
 function resolveActiveTopology(topology, strips) {
@@ -1471,7 +1647,7 @@ function resolveActiveTopology(topology, strips) {
     "3v+sub": outputCount === 7
       ? ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R", "SUB"]
       : ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R", "SUB L", "SUB R"],
-    "4v": ["SUB L", "SUB R", "GR L", "GR R", "MD L", "MD R", "AG L", "AG R"]
+    "4v": ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R", "SUP L", "SUP R"]
   };
   const suppliedOutputs = [topology.outputs, stripTopology.outputs]
     .find(outputs => Array.isArray(outputs) && outputs.length === outputCount);
@@ -1513,26 +1689,40 @@ async function loadSystemTopology() {
   topologyLoaded = true;
   applyTopologyToUI(activeTopology.ways, activeTopology);
   await syncStrips(strips);
+  await initRtaEqTab();
 }
 
-async function setSystemTopology(ways) {
+async function setSystemTopology() {
+  const profile = document.getElementById("topo-profile")?.value;
+  const hasSub = profile?.endsWith("+sub");
+  const subMode = document.getElementById("topo-sub-mode")?.value || "mono";
+  const subCutoffHz = Number(document.getElementById("topo-sub-freq")?.value);
+  const subInverted = Boolean(document.getElementById("topo-sub-inv")?.checked);
   const m = document.getElementById("topo-msg");
-  if (m) m.innerText = `Reconfigurando DSP a ${ways} vias (${ways*2} canales)...`;
+  if (m) m.innerText = `Validando y aplicando ${profile || "topología"}...`;
   try {
+    const limits = readDriverLimitsForTopology(profile);
     const r = await fetch("/api/topology", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({ways})
+      body:JSON.stringify({
+        profile,
+        sub_mode:hasSub ? subMode : null,
+        sub_freq:subCutoffHz,
+        sub_inverted:subInverted,
+        driver_limits:limits
+      })
     });
     const d = await r.json();
-    if (d.ok) {
-      await loadSystemTopology();
-      if (m) m.innerText = `✓ Sistema operando en ${currentTopology.profile} (${currentTopology.channels} canales DAC8x).`;
-      await updateAll();
-    } else if (m) {
-      m.innerText = `Error: ${d.error}`;
-    }
+    if (!r.ok || !d.ok) throw new Error(d.error || "No se pudo aplicar la topología");
+    await loadSystemTopology();
+    if (m) m.innerText = `✓ Sistema operando en ${currentTopology.profile} (${currentTopology.channels} canales DAC8x).`;
+    const limitsMessage = document.getElementById("limits-msg");
+    if (limitsMessage) limitsMessage.innerText = "✓ Límites guardados y aplicados.";
+    await updateAll();
   } catch (error) {
     if (m) m.innerText = "Error: " + error.message;
+    const limitsMessage = document.getElementById("limits-msg");
+    if (limitsMessage) limitsMessage.innerText = "Error: " + error.message;
   }
 }
 

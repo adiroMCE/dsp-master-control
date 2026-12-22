@@ -92,8 +92,8 @@
 <header>
   <div class="tabs">
     <button class="tab-btn focusable active" onclick="openTab('escucha',this)">ESCUCHA</button>
-    <button class="tab-btn focusable" onclick="openTab('sistema',this)">RUTEO / VIAS</button>
-    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('xover3', this); initXover3Tab();">CROSSOVER</button><button class="tab-btn" onclick="openTab('roomeq', this); drawRoomEqChart(); refreshUsbMics();">ROOM EQ</button><button class="tab-btn" onclick="openTab('monpro', this); initMonProTab();">MONITOR PRO</button><button class="tab-btn" onclick="openTab('dynpro', this); loadDynamics(); setTimeout(() => { if(typeof drawDynamicsCharts==='function') drawDynamicsCharts(); }, 60);">DINAMICA PRO</button><button class="tab-btn" onclick="openTab('pipeline', this); if(typeof loadCamillaInspector==='function') loadCamillaInspector();">PIPELINE</button><button class="tab-btn" onclick="openTab('config', this); renderDriverLimits(); renderFullManualInConfig('roomeq');">CONFIG</button>
+    <button class="tab-btn focusable" onclick="openTab('ruteo',this)">RUTEO / VIAS</button>
+    <button class="tab-btn focusable" onclick="openTab('ajuste',this)">AJUSTE FINO</button><button class="tab-btn" onclick="openTab('rtaeq', this); initRtaEqTab();">ANALIZADOR + EQ</button><button class="tab-btn" onclick="openTab('crossover', this); initXover3Tab();">CROSSOVER</button><button class="tab-btn" onclick="openTab('roomeq', this); drawRoomEqChart(); refreshUsbMics();">ROOM EQ</button><button class="tab-btn" onclick="openTab('monpro', this); initMonProTab();">MONITOR PRO</button><button class="tab-btn" onclick="openTab('dynpro', this); loadDynamics(); setTimeout(() => { if(typeof drawDynamicsCharts==='function') drawDynamicsCharts(); }, 60);">DINAMICA PRO</button>    <button class="tab-btn" onclick="openTab('pipeline', this); if(typeof loadCamillaInspector==='function') loadCamillaInspector();">PIPELINE</button>    <button class="tab-btn" onclick="openConfigTab(this)">CONFIG</button>
   </div>
   <div style="display:flex;align-items:center;gap:16px;">
     <div class="telemetry" id="telemetry" style="white-space:nowrap;font-size:0.74rem;flex-shrink:0;">DSP: --</div>
@@ -190,7 +190,8 @@
     </div>
   </section>
 
-  <section id="tab-sistema" class="tab-content">
+  <section id="tab-ruteo" class="tab-content">
+    <div id="ruteo-topology-status" style="flex:0 0 auto;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font-size:0.76rem;color:var(--accent);">Topología activa: cargando...</div>
     <div class="strips-board" id="strips-board"></div>
   </section>
 
@@ -542,8 +543,6 @@
       </div>
   </section>
   <section id="tab-config" class="tab-content" style="overflow-y:auto;max-height:calc(100vh - 64px);padding-bottom:28px;">
-                  
-
       <div class="card" style="border-left:4px solid #c084fc;margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <div>
@@ -551,12 +550,46 @@
             <span style="font-size:0.78rem;color:var(--muted);">Estado del motor de 64-bit float, reloj, búferes ALSA y configuración YAML activa.</span>
           </div>
           <div style="display:flex;gap:8px;">
+            <button class="s-btn on" style="width:auto;padding:6px 12px;" onclick="saveActiveYaml()">Guardar YAML</button>
             <button class="s-btn" style="width:auto;padding:6px 12px;" onclick="toggleYamlInspector()">📄 Ver / Ocultar YAML</button>
             <button class="s-btn on" style="width:auto;padding:6px 12px;" onclick="loadCamillaInspector()">↻ Refrescar</button>
           </div>
         </div>
+        <div id="active-yaml-msg" style="font-size:0.76rem;color:var(--accent);min-height:1.1em;"></div>
         <div id="camilla-params-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;"></div>
         <pre id="camilla-yaml-box" style="display:none;margin-top:10px;background:#060a12;color:#4ade80;border:1px solid #1e293b;border-radius:8px;padding:10px;font-size:0.74rem;max-height:260px;overflow:auto;white-space:pre;"></pre>
+      </div>
+      <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <h2 style="color:#f59e0b;margin:0;">Salud del sistema</h2>
+            <span style="font-size:0.78rem;color:var(--muted);">Temperatura, memoria, carga y limitación térmica/eléctrica.</span>
+          </div>
+          <button class="s-btn" style="width:auto;padding:6px 12px;" onclick="loadSysHealth()">↻ Actualizar</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;">
+          <div>CPU<strong id="sys-health-temp" style="display:block;color:var(--text);">—</strong></div>
+          <div>RAM<strong id="sys-health-ram" style="display:block;color:var(--text);">—</strong></div>
+          <div>Swap<strong id="sys-health-swap" style="display:block;color:var(--text);">—</strong></div>
+          <div>Load 1m<strong id="sys-health-load" style="display:block;color:var(--text);">—</strong></div>
+          <div>Throttled<strong id="sys-health-throttled" style="display:block;color:var(--text);">—</strong></div>
+        </div>
+        <div id="sys-health-msg" style="margin-top:7px;font-size:0.75rem;color:var(--muted);"></div>
+      </div>
+      <div class="card" style="border-left:4px solid #14b8a6;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <h2 style="color:#14b8a6;margin:0;">Pantalla HDMI (/display)</h2>
+            <span style="font-size:0.78rem;color:var(--muted);">Controla hdmi-kiosk.service sin reiniciar CamillaDSP.</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong id="kiosk-state" style="color:var(--muted);">Sin consultar</strong>
+            <button class="s-btn on" style="width:auto;padding:6px 12px;" onclick="setKioskState('start')">Iniciar</button>
+            <button class="s-btn" style="width:auto;padding:6px 12px;" onclick="setKioskState('stop')">Parar</button>
+            <button class="s-btn" style="width:auto;padding:6px 12px;" onclick="loadKioskStatus()">↻ Estado</button>
+          </div>
+        </div>
+        <div id="kiosk-msg" style="margin-top:7px;font-size:0.75rem;color:var(--muted);"></div>
       </div>
       <div class="card" style="border-left:4px solid #38bdf8;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
@@ -639,7 +672,7 @@
           <a href="/api/manual_tecnico?download=1" class="s-btn" style="width:auto;padding:6px 14px;text-decoration:none;">⬇ Descargar .MD</a>
         </div>
       </div>
-    <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:14px;flex:1;align-items:stretch;">
+    <div style="display:grid;grid-template-columns:1fr;gap:14px;flex:1;align-items:stretch;">
       <!-- Columna Izquierda: Manual de Referencia por Capitulos -->
       <div class="card" style="justify-content:space-between;">
         <div>
@@ -650,46 +683,62 @@
           </div>
         </div>
       </div>
-
-      <!-- Columna Derecha: Parametros de Configuracion (Topologia + Proteccion Drivers) -->
-      <div class="card" style="gap:12px;justify-content:space-between;">
-        <div style="border-bottom:1px solid var(--border);padding-bottom:12px;">
-          <h2>Topologia del Sistema Activo (DAC8x)</h2>
-          <p style="font-size:0.76rem;color:var(--muted);margin:4px 0 8px;">Selecciona el numero de vias estereo. Todo el sistema se adaptara al instante.</p>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-            <button class="tab-btn" id="topo-btn-2" onclick="setSystemTopology(2)" style="padding:10px 6px;">2 VIAS (4ch)</button>
-            <button class="tab-btn active" id="topo-btn-3" onclick="setSystemTopology(3)" style="padding:10px 6px;">3 VIAS (6ch)</button>
-            <button class="tab-btn" id="topo-btn-4" onclick="setSystemTopology(4)" style="padding:10px 6px;">4 VIAS (8ch)</button>
-          </div>
-          <div id="topo-msg" style="margin-top:6px;font-size:0.75rem;color:var(--accent);min-height:1.1em;"></div>
-        </div>
-
-        <div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <div>
-                <h2>Proteccion de Drivers — Limites Seguros</h2>
-                <p style="font-size:0.75rem;color:var(--muted);">Frecuencia minima (HP) y maxima (LP) permitida por via.</p>
-              </div>
-              <button class="tab-btn active" onclick="saveDriverLimits()">Guardar Limites</button>
-            </div>
-            <div id="driver-limits-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
-          </div>
-          <div id="limits-msg" style="font-size:0.76rem;color:var(--accent);min-height:1.2em;margin-top:6px;"></div>
-        </div>
-      </div>
     </div>
   </section>
 
-  <section id="tab-xover3" class="tab-content">
+  <section id="tab-crossover" class="tab-content">
     <div class="xover3-wrap">
-      <div class="rtaeq-box"><canvas id="xoverRtaCanvas" width="1100" height="145" style="width:100%;height:145px;display:block;"></canvas></div>
+      <div id="crossover-topology-status" style="flex:0 0 auto;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font-size:0.76rem;color:var(--accent);">Topología activa: cargando...</div>
+      <div class="card" id="topology-card" style="border-left:4px solid #c084fc;margin-bottom:8px;">
+        <h2 style="margin:0 0 4px;color:#c084fc;">Topología de crossover</h2>
+        <p style="font-size:0.76rem;color:var(--muted);margin:0 0 10px;">Selecciona el perfil; las salidas activas se sincronizan en todo el sistema.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;align-items:end;">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Perfil
+            <select id="topo-profile" onchange="updateTopologyControls()" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
+              <option value="2v">2 Vías · 4 canales</option>
+              <option value="2v+sub">2 Vías + Sub</option>
+              <option value="3v">3 Vías · 6 canales</option>
+              <option value="3v+sub">3 Vías + Sub</option>
+              <option value="4v">4 Vías · 8 canales</option>
+            </select>
+          </label>
+          <div id="topology-sub-controls" style="display:none;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Modo de sub
+              <select id="topo-sub-mode" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
+                <option value="mono">Sub Mono · 1 salida</option>
+                <option value="stereo">Sub Estéreo · 2 salidas</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Corte Sub Hz
+              <input id="topo-sub-freq" type="number" min="20" max="20000" step="1" value="100" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--muted);padding:8px 0;">
+              <input id="topo-sub-inv" type="checkbox" style="accent-color:var(--accent);"> Invertir fase sub
+            </label>
+          </div>
+          <button class="tab-btn active" id="topo-apply" onclick="setSystemTopology()" style="padding:10px 6px;">Aplicar Topología</button>
+        </div>
+        <div id="topo-msg" style="margin-top:6px;font-size:0.75rem;color:var(--accent);min-height:1.1em;"></div>
+      </div>
+
+      <div class="card" id="driver-limits-card" style="border-left:4px solid #c084fc;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <h2 style="color:#c084fc;margin:0;">Proteccion de Drivers — Limites Seguros</h2>
+            <p style="font-size:0.75rem;color:var(--muted);">Frecuencia minima (HP) y maxima (LP) permitida por via activa.</p>
+          </div>
+          <button class="tab-btn active" onclick="saveDriverLimits()">Guardar Limites</button>
+        </div>
+        <div id="driver-limits-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
+        <div id="limits-msg" style="font-size:0.76rem;color:var(--accent);min-height:1.2em;margin-top:6px;"></div>
+      </div>
+
       <div style="display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:6px 12px;">
         <span style="font-size:0.76rem;color:var(--muted);">Arrastra las burbujas (<strong>HP</strong> / <strong>LP</strong>) o haz <strong>clic derecho</strong> para pendiente y tipo.</span>
         <div style="display:flex;gap:12px;align-items:center;">
           <span id="xover3-msg" style="font-size:0.75rem;color:var(--accent);"></span>
           <label style="font-size:0.76rem;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xover3-link-lr" checked style="accent-color:var(--accent);">Vincular L+R</label>
-          <button class="tab-btn active" style="padding:5px 12px;font-size:0.78rem;" onclick="applyXover3All()">Aplicar Crossover 3-Vias</button>
+          <button class="tab-btn active" style="padding:5px 12px;font-size:0.78rem;" onclick="applyXover3All()">Aplicar Crossover</button>
         </div>
       </div>
       <div class="rtaeq-box">

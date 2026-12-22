@@ -12,7 +12,7 @@ main{flex:1;padding:16px 24px;display:flex;overflow:hidden;}
 .tab-content{display:none;flex:1;gap:18px;}
 .tab-content.active{display:grid;}
 #tab-escucha{grid-template-columns:1.1fr 1.2fr 1fr;}
-#tab-sistema.active{display:flex;flex-direction:column;}
+#tab-config.active,#tab-ruteo.active{display:flex;flex-direction:column;}
 #tab-ajuste{grid-template-columns:1fr;}
 .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;}
 .card h2{font-size:0.95rem;text-transform:uppercase;color:var(--muted);margin-bottom:10px;border-bottom:1px solid var(--border);padding-bottom:6px;}

@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+import threading
 from flask import Blueprint, jsonify, request, send_file
 from camilladsp import CamillaClient
 from werkzeug.utils import secure_filename
@@ -45,6 +46,29 @@ def get_delay_names(n_ch):
         return ("ajuste_sub_L", "ajuste_sub_R", "ajuste_grave_L", "ajuste_grave_R", "ajuste_medio_L", "ajuste_medio_R", "ajuste_agudo_L", "ajuste_agudo_R")
     return ("ajuste_grave_L", "ajuste_grave_R", "ajuste_medio_L", "ajuste_medio_R", "ajuste_agudo_L", "ajuste_agudo_R")
 
+DRIVER_ROLE_TOKENS = {
+    "sub": ("(sub)", "subgrave"),
+    "low": ("(low)", "graves"),
+    "mid": ("(mid)", "medios"),
+    "high": ("(high)", "agudos"),
+    "sup": ("(sup)", "super"),
+}
+
+def driver_limit_role(limit):
+    if not isinstance(limit, dict):
+        return None
+    role = limit.get("role")
+    if role in DRIVER_ROLE_TOKENS:
+        return role
+    name = str(limit.get("name", "")).casefold()
+    return next(
+        (
+            role for role, tokens in DRIVER_ROLE_TOKENS.items()
+            if any(token in name for token in tokens)
+        ),
+        None,
+    )
+
 XOVER_FILTERS = get_xover_map(6)
 XOVER_TYPES = ("LinkwitzRiley", "Butterworth")
 XOVER_ORDERS = (2, 4, 6, 8)
@@ -56,10 +80,774 @@ XOVER_DEFAULTS = {
     for ch in range(8)
 }
 
+def get_topology_layout(profile, sub_mode=None):
+    layouts = {
+        "2v": [
+            {"role": "low", "channels": [0, 1]},
+            {"role": "high", "channels": [2, 3]},
+        ],
+        "3v": [
+            {"role": "low", "channels": [0, 1]},
+            {"role": "mid", "channels": [2, 3]},
+            {"role": "high", "channels": [4, 5]},
+        ],
+        "4v": [
+            {"role": "low", "channels": [0, 1]},
+            {"role": "mid", "channels": [2, 3]},
+            {"role": "high", "channels": [4, 5]},
+            {"role": "sup", "channels": [6, 7]},
+        ],
+    }
+    if profile in layouts:
+        return [dict(band, channels=band["channels"][:]) for band in layouts[profile]]
+    if profile == "2v+sub":
+        bands = [
+            {"role": "low", "channels": [0, 1]},
+            {"role": "high", "channels": [2, 3]},
+        ]
+        sub_channels = [4] if sub_mode == "mono" else [4, 5]
+    elif profile == "3v+sub":
+        bands = [
+            {"role": "low", "channels": [0, 1]},
+            {"role": "mid", "channels": [2, 3]},
+            {"role": "high", "channels": [4, 5]},
+        ]
+        sub_channels = [6] if sub_mode == "mono" else [6, 7]
+    else:
+        raise ValueError(f"Topología no válida: {profile}")
+    bands.append({"role": "sub", "channels": sub_channels})
+    return bands
+
+def topology_xover_names(role):
+    prefix = {
+        "low": "corte_graves",
+        "mid": "corte_medios",
+        "high": "corte_agudos",
+        "sub": "corte_sub",
+        "sup": "corte_sup",
+    }[role]
+    return {"highpass": prefix + "_hp", "lowpass": prefix + "_lp"}
+
+def default_topology_xover(profile, role, kind):
+    freq = {
+        ("2v", "low", "lowpass"): 2000,
+        ("2v", "high", "highpass"): 2000,
+        ("2v+sub", "low", "lowpass"): 2000,
+        ("2v+sub", "high", "highpass"): 2000,
+        ("3v", "low", "lowpass"): 300,
+        ("3v", "mid", "highpass"): 300,
+        ("3v", "mid", "lowpass"): 3000,
+        ("3v", "high", "highpass"): 3000,
+        ("3v+sub", "low", "lowpass"): 300,
+        ("3v+sub", "mid", "highpass"): 300,
+        ("3v+sub", "mid", "lowpass"): 3000,
+        ("3v+sub", "high", "highpass"): 3000,
+        ("4v", "low", "lowpass"): 350,
+        ("4v", "mid", "highpass"): 350,
+        ("4v", "mid", "lowpass"): 3200,
+        ("4v", "high", "highpass"): 3200,
+        ("4v", "sup", "highpass"): 12000,
+        ("2v+sub", "sub", "lowpass"): 100,
+        ("3v+sub", "sub", "lowpass"): 100,
+    }.get((profile, role, kind), 20 if kind == "highpass" else 20000)
+    suffix = "Highpass" if kind == "highpass" else "Lowpass"
+    return {"type": "LinkwitzRiley" + suffix, "freq": freq, "order": 4}
+
+def topology_xover_value(cfg, profile, role, kind):
+    filter_name = topology_xover_names(role)[kind]
+    filter_cfg = (cfg.get("filters") or {}).get(filter_name) or {}
+    parameters = filter_cfg.get("parameters") or {}
+    suffix = "Highpass" if kind == "highpass" else "Lowpass"
+    filter_type = parameters.get("type")
+    freq = parameters.get("freq")
+    order = parameters.get("order")
+    if (
+        filter_cfg.get("type") != "BiquadCombo"
+        or filter_type not in (f"LinkwitzRiley{suffix}", f"Butterworth{suffix}")
+        or not isinstance(freq, (int, float))
+        or not math.isfinite(freq)
+        or not 20 <= freq <= 20000
+        or order not in XOVER_ORDERS
+    ):
+        parameters = default_topology_xover(profile, role, kind)
+        filter_type = parameters["type"]
+        freq = parameters["freq"]
+        order = parameters["order"]
+    return {
+        "type": filter_type[:-len(suffix)],
+        "freq": float(freq),
+        "order": int(order),
+        "on": float(freq) > 20 if kind == "highpass" else float(freq) < 20000,
+    }
+
 def get_cdsp():
     c = CamillaClient("127.0.0.1", 1234)
     c.connect()
     return c
+
+def get_signal_rms(c):
+    levels = c.levels
+    get_levels = getattr(levels, "levels", None)
+    if callable(get_levels):
+        signal_levels = get_levels()
+        if isinstance(signal_levels, dict):
+            capture = signal_levels.get("capture_rms")
+            playback = signal_levels.get("playback_rms")
+            if isinstance(capture, (list, tuple)) and isinstance(playback, (list, tuple)):
+                return capture, playback
+    return levels.capture_rms(), levels.playback_rms()
+
+def get_strip_delay_name(cfg, ch):
+    filters = cfg.get("filters") or {}
+    for step in cfg.get("pipeline") or []:
+        channels = step.get("channels") if isinstance(step, dict) else None
+        if (
+            not isinstance(step, dict)
+            or step.get("type") != "Filter"
+            or not isinstance(channels, (list, tuple))
+            or ch not in channels
+        ):
+            continue
+        names = step.get("names")
+        if not isinstance(names, (list, tuple)):
+            continue
+        for name in names:
+            filter_cfg = filters.get(name) or {}
+            if filter_cfg.get("type") == "Delay":
+                return name
+    return None
+
+UI_STATE_PATH = Path("/home/diro/camilladsp/ui_state.json")
+ACTIVE_CONFIG_PATH = Path("/home/diro/camilladsp/active_config.yml")
+_THROTTLED_CACHE = {"checked_at": 0.0, "active": None, "value": None, "error": None}
+_THROTTLED_CACHE_LOCK = threading.Lock()
+
+def get_topology_info(cfg):
+    mixers = cfg.get("mixers") or {}
+    mixer = mixers.get("stereo_a_3vias") or {}
+    mapping = mixer.get("mapping") or []
+    rows_by_dest = {
+        row.get("dest"): row
+        for row in mapping
+        if isinstance(row, dict) and isinstance(row.get("dest"), int)
+    }
+    pipeline = cfg.get("pipeline") or []
+    mixer_index = next(
+        (
+            index for index, step in enumerate(pipeline)
+            if isinstance(step, dict)
+            and step.get("type") == "Mixer"
+            and step.get("name") == "stereo_a_3vias"
+        ),
+        -1,
+    )
+    channel_filter_names = {}
+    for index, step in enumerate(pipeline):
+        if (
+            index <= mixer_index
+            or not isinstance(step, dict)
+            or step.get("type") != "Filter"
+            or step.get("bypassed") is True
+        ):
+            continue
+        channels = step.get("channels")
+        names = step.get("names")
+        if not isinstance(channels, (list, tuple)) or not isinstance(names, (list, tuple)):
+            continue
+        for ch in channels:
+            if ch in rows_by_dest:
+                channel_filter_names.setdefault(ch, []).extend(
+                    name for name in names if isinstance(name, str)
+                )
+
+    active_channels = sorted(channel_filter_names)
+    if not active_channels:
+        playback = (cfg.get("devices") or {}).get("playback") or {}
+        channel_count = playback.get("channels")
+        if not isinstance(channel_count, int) or channel_count <= 0:
+            channel_count = len(rows_by_dest)
+        active_channels = [
+            ch for ch in sorted(rows_by_dest)
+            if 0 <= ch < channel_count
+        ]
+
+    roles = {}
+    for ch in active_channels:
+        filter_names = channel_filter_names.get(ch, [])
+        crossover_names = [name for name in filter_names if name.casefold().startswith("corte_")]
+        names = " ".join(crossover_names or filter_names).casefold()
+        if "subgrave" in names or "subwoofer" in names or re.search(r"(?:^|[_\W])sub(?:$|[_\W])", names):
+            roles[ch] = "sub"
+        elif any(token in names for token in ("super", "sup_")):
+            roles[ch] = "sup"
+        elif any(token in names for token in ("medio", "mid")):
+            roles[ch] = "mid"
+        elif any(token in names for token in ("agudo", "tweeter", "high")):
+            roles[ch] = "high"
+        elif any(token in names for token in ("grave", "woofer", "bass", "low")):
+            roles[ch] = "low"
+
+    sub_channels = [ch for ch in active_channels if roles.get(ch) == "sub"]
+    main_roles = {roles[ch] for ch in active_channels if ch in roles and roles[ch] != "sub"}
+    channel_2_3_are_agudos = all(
+        any(
+            name.casefold().startswith("corte_agudos_")
+            for name in channel_filter_names.get(ch, [])
+        )
+        for ch in (2, 3)
+    )
+    active_medios_crossover = any(
+        name.casefold().startswith("corte_medios_")
+        for names in channel_filter_names.values()
+        for name in names
+    )
+    two_way_plus_sub = (
+        len(active_channels) in (5, 6)
+        and channel_2_3_are_agudos
+        and not active_medios_crossover
+    )
+    if two_way_plus_sub:
+        profile, ways = "2v+sub", 2
+    elif sub_channels and {"low", "mid", "high"}.issubset(main_roles):
+        profile, ways = "3v+sub", 3
+    elif sub_channels and {"low", "high"}.issubset(main_roles):
+        profile, ways = "2v+sub", 2
+    elif {"low", "mid", "high", "sup"}.issubset(main_roles):
+        profile, ways = "4v", 4
+    elif {"low", "mid", "high"}.issubset(main_roles):
+        profile, ways = "3v", 3
+    elif {"low", "high"}.issubset(main_roles):
+        profile, ways = "2v", 2
+    elif sub_channels and len(active_channels) <= 6:
+        profile, ways = "2v+sub", 2
+    elif sub_channels:
+        profile, ways = "3v+sub", 3
+    else:
+        ways = max(2, min(4, (len(active_channels) + 1) // 2))
+        profile = f"{ways}v"
+
+    sub_mode = None
+    if profile.endswith("+sub"):
+        if profile == "2v+sub" and len(active_channels) in (5, 6):
+            sub_mode = "mono" if len(active_channels) == 5 else "stereo"
+        elif profile == "3v+sub" and len(active_channels) in (7, 8):
+            sub_mode = "mono" if len(active_channels) == 7 else "stereo"
+        else:
+            sub_mode = (
+                "mono"
+                if len(sub_channels) == 1
+                or any(len((rows_by_dest.get(ch) or {}).get("sources") or []) > 1 for ch in sub_channels)
+                else "stereo"
+            )
+
+    role_labels = {"low": "GR", "mid": "MD", "high": "AG", "sub": "SUB", "sup": "SUP"}
+    output_names = []
+    for ch in active_channels:
+        role = roles.get(ch)
+        if role is None:
+            break
+        label = role_labels[role]
+        sources = (rows_by_dest.get(ch) or {}).get("sources") or []
+        source_channels = {
+            source.get("channel")
+            for source in sources
+            if isinstance(source, dict) and source.get("channel") in (0, 1)
+        }
+        if role == "sub" and sub_mode == "mono":
+            side = ""
+        elif len(source_channels) == 1:
+            side = " L" if next(iter(source_channels)) == 0 else " R"
+        else:
+            side = " L" if ch % 2 == 0 else " R"
+        output_names.append(f"OUT {ch + 1} ({label}{side})")
+    if len(output_names) != len(active_channels):
+        labels = {
+            "2v": ["GR L", "GR R", "AG L", "AG R"],
+            "2v+sub": ["GR L", "GR R", "AG L", "AG R"]
+                + (["SUB"] if sub_mode == "mono" else ["SUB L", "SUB R"]),
+            "3v": ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R"],
+            "3v+sub": ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R"]
+                + (["SUB"] if sub_mode == "mono" else ["SUB L", "SUB R"]),
+            "4v": ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R", "SUP L", "SUP R"],
+        }[profile]
+        output_names = [
+            f"OUT {ch + 1} ({labels[index] if index < len(labels) else f'CH {ch + 1}'})"
+            for index, ch in enumerate(active_channels)
+        ]
+
+    role_labels_long = {
+        "low": "GRAVES (LOW)",
+        "mid": "MEDIOS (MID)",
+        "high": "AGUDOS (HIGH)",
+        "sub": "SUBGRAVE (SUB)",
+        "sup": "SUP",
+    }
+    grouped_roles = {}
+    for ch in active_channels:
+        role = roles.get(ch)
+        if role:
+            grouped_roles.setdefault(role, []).append(ch)
+    bands = []
+    role_order = {"sub": 0, "low": 1, "mid": 2, "high": 3, "sup": 4}
+    for role, channels in sorted(
+        grouped_roles.items(),
+        key=lambda item: (role_order[item[0]], item[1][0]),
+    ):
+        names = topology_xover_names(role)
+        bands.append({
+            "role": role,
+            "name": role_labels_long[role] + (
+                " (MONO)" if role == "sub" and sub_mode == "mono"
+                else " L/R" if role == "sub"
+                else ""
+            ),
+            "channels": channels,
+            "highpass_filter": names["highpass"],
+            "lowpass_filter": names["lowpass"],
+            "highpass": topology_xover_value(cfg, profile, role, "highpass"),
+            "lowpass": topology_xover_value(cfg, profile, role, "lowpass"),
+        })
+    sub_band = next((band for band in bands if band["role"] == "sub"), None)
+    sub_sources = [
+        source
+        for ch in (sub_band["channels"] if sub_band else [])
+        for source in (rows_by_dest.get(ch) or {}).get("sources", [])
+        if isinstance(source, dict)
+    ]
+    sub_filter = (cfg.get("filters") or {}).get("corte_sub_lp") or {}
+    sub_parameters = sub_filter.get("parameters") or {}
+    sub_freq = (
+        float(sub_parameters.get("freq", 100.0))
+        if sub_band
+        else 100.0
+    )
+    way_freqs = {
+        band["role"]: {
+            kind: band[kind]["freq"]
+            for kind in ("highpass", "lowpass")
+        }
+        for band in bands
+    }
+    way_types = {
+        band["role"]: {
+            kind: {
+                "type": band[kind]["type"],
+                "order": band[kind]["order"],
+                "on": band[kind]["on"],
+            }
+            for kind in ("highpass", "lowpass")
+        }
+        for band in bands
+    }
+
+    import json
+    saved_limits = []
+    if UI_STATE_PATH.exists():
+        with UI_STATE_PATH.open(encoding="utf-8") as state_file:
+            saved_state = json.load(state_file)
+        if not isinstance(saved_state, dict):
+            raise ValueError("ui_state.json debe contener un objeto JSON")
+        saved_limits = saved_state.get(
+            "driver_limits",
+            saved_state.get("driverLimits", []),
+        )
+    driver_limits = []
+    for index, band in enumerate(bands):
+        role = band["role"]
+        saved = None
+        if isinstance(saved_limits, dict):
+            saved = saved_limits.get(role)
+        elif isinstance(saved_limits, list):
+            saved = next(
+                (
+                    limit for limit in saved_limits
+                    if isinstance(limit, dict)
+                    and driver_limit_role(limit) == role
+                ),
+                None,
+            )
+        saved = saved if isinstance(saved, dict) else {}
+        min_hz = saved.get("minHz", saved.get("min_hz", band["highpass"]["freq"]))
+        max_hz = saved.get("maxHz", saved.get("max_hz", band["lowpass"]["freq"]))
+        try:
+            min_hz = float(min_hz)
+            max_hz = float(max_hz)
+        except (TypeError, ValueError):
+            min_hz = band["highpass"]["freq"]
+            max_hz = band["lowpass"]["freq"]
+        if not math.isfinite(min_hz) or not 20 <= min_hz <= 20000:
+            min_hz = band["highpass"]["freq"]
+        if not math.isfinite(max_hz) or not 20 <= max_hz <= 20000:
+            max_hz = band["lowpass"]["freq"]
+        if min_hz >= max_hz:
+            min_hz = band["highpass"]["freq"]
+            max_hz = band["lowpass"]["freq"]
+        if min_hz >= max_hz:
+            min_hz, max_hz = 20.0, 20000.0
+        driver_limits.append({
+            "role": role,
+            "name": f"{index + 1}. {band['name']}",
+            "minHz": min_hz,
+            "maxHz": max_hz,
+        })
+
+    return {
+        "profile": profile,
+        "sub_mode": sub_mode,
+        "sub_inverted": any(bool(source.get("inverted")) for source in sub_sources),
+        "sub_freq": sub_freq,
+        "sub_cutoff_hz": sub_freq,
+        "ways": ways,
+        "channels": len(active_channels),
+        "active_channels": active_channels,
+        "outputs": output_names,
+        "bands": bands,
+        "way_freqs": way_freqs,
+        "way_types": way_types,
+        "driver_limits": driver_limits,
+    }
+
+def validate_driver_limits(raw_limits, bands):
+    if not isinstance(raw_limits, list):
+        raise ValueError("'driver_limits' debe ser una lista")
+
+    expected_roles = {band["role"] for band in bands}
+    validated = {}
+    for item in raw_limits:
+        if not isinstance(item, dict):
+            raise ValueError("Cada límite de driver debe ser un objeto")
+        role = item.get("role")
+        if role not in expected_roles or role in validated:
+            raise ValueError(f"Vía no válida o repetida en driver_limits: {role}")
+        try:
+            min_hz = float(item.get("minHz", item.get("min_hz")))
+            max_hz = float(item.get("maxHz", item.get("max_hz")))
+        except (TypeError, ValueError):
+            raise ValueError(f"Límites de frecuencia no válidos para {role}") from None
+        if (
+            not math.isfinite(min_hz)
+            or not math.isfinite(max_hz)
+            or not 20 <= min_hz < max_hz <= 20000
+        ):
+            raise ValueError(
+                f"El rango de {role} debe cumplir 20 <= mínimo < máximo <= 20000 Hz"
+            )
+        validated[role] = {"minHz": min_hz, "maxHz": max_hz}
+
+    if set(validated) != expected_roles:
+        missing = ", ".join(sorted(expected_roles - set(validated)))
+        raise ValueError(f"Faltan límites para las vías activas: {missing}")
+    return validated
+
+def clamp_config_to_driver_limits(cfg, bands, limits_by_role):
+    filters = cfg.get("filters") or {}
+    for band in bands:
+        limits = limits_by_role.get(band["role"])
+        if not limits:
+            continue
+        for kind in ("highpass", "lowpass"):
+            filter_config = filters.get(topology_xover_names(band["role"])[kind]) or {}
+            parameters = filter_config.get("parameters") or {}
+            try:
+                freq = float(parameters.get("freq"))
+            except (TypeError, ValueError):
+                continue
+            bypass = (kind == "highpass" and freq == 20) or (
+                kind == "lowpass" and freq == 20000
+            )
+            if not bypass:
+                parameters["freq"] = round(
+                    max(limits["minHz"], min(limits["maxHz"], freq)),
+                    2,
+                )
+
+def sync_topology_ui_state(topology, driver_limits=None):
+    import json
+    import tempfile
+
+    state = {}
+    if UI_STATE_PATH.exists():
+        with UI_STATE_PATH.open(encoding="utf-8") as state_file:
+            state = json.load(state_file)
+        if not isinstance(state, dict):
+            raise ValueError("ui_state.json debe contener un objeto JSON")
+    state["profile"] = topology["profile"]
+    state["sub_inverted"] = topology["sub_inverted"]
+    state["sub_freq"] = topology["sub_freq"]
+    state["sub_cutoff_hz"] = topology["sub_cutoff_hz"]
+    if topology["sub_mode"]:
+        state["sub_mode"] = topology["sub_mode"]
+    else:
+        state.pop("sub_mode", None)
+    if driver_limits is not None:
+        previous_limits = state.get(
+            "driver_limits",
+            state.get("driverLimits", []),
+        )
+        limits_by_role = {}
+        if isinstance(previous_limits, dict):
+            limits_by_role.update(previous_limits)
+        elif isinstance(previous_limits, list):
+            for item in previous_limits:
+                role = driver_limit_role(item)
+                if role and isinstance(item, dict):
+                    limits_by_role[role] = {
+                        "minHz": item.get("minHz", item.get("min_hz")),
+                        "maxHz": item.get("maxHz", item.get("max_hz")),
+                    }
+        for limit in topology.get("driver_limits", []):
+            role = limit.get("role")
+            if role and role not in limits_by_role:
+                limits_by_role[role] = {
+                    "minHz": limit["minHz"],
+                    "maxHz": limit["maxHz"],
+                }
+        limits_by_role.update(driver_limits)
+        state["driver_limits"] = limits_by_role
+        state.pop("driverLimits", None)
+
+    temp_fd, temp_path = tempfile.mkstemp(
+        prefix=".ui_state_",
+        suffix=".json",
+        dir=UI_STATE_PATH.parent,
+    )
+    try:
+        with os.fdopen(temp_fd, "w", encoding="utf-8") as temp_file:
+            json.dump(state, temp_file, indent=2, ensure_ascii=False)
+            temp_file.write("\n")
+        if UI_STATE_PATH.exists():
+            os.chmod(temp_path, UI_STATE_PATH.stat().st_mode)
+        os.replace(temp_path, UI_STATE_PATH)
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+def build_topology_config(cfg, profile, sub_mode, sub_inverted, sub_cutoff_hz):
+    import copy
+
+    cfg = copy.deepcopy(cfg)
+    layout = get_topology_layout(profile, sub_mode)
+    channels = [ch for band in layout for ch in band["channels"]]
+    old_mapping = (
+        cfg.get("mixers", {}).get("stereo_a_3vias", {}).get("mapping", [])
+    )
+    old_active_channels = set(get_topology_info(cfg)["active_channels"])
+    old_rows = {
+        row.get("dest"): row
+        for row in old_mapping
+        if isinstance(row, dict) and isinstance(row.get("dest"), int)
+    }
+    old_delay_names = {}
+    for ch in range(8):
+        delay_name = get_strip_delay_name(cfg, ch)
+        if delay_name:
+            old_delay_names[ch] = delay_name
+    filters = cfg.setdefault("filters", {})
+    if not isinstance(filters, dict):
+        raise ValueError("La configuración de filtros no es válida")
+
+    mixer = cfg.setdefault("mixers", {}).setdefault("stereo_a_3vias", {})
+    mixer.setdefault("description", None)
+    mixer["channels"] = {"in": 2, "out": 8}
+    new_mapping = []
+    for band in layout:
+        role = band["role"]
+        for index, ch in enumerate(band["channels"]):
+            old_row = old_rows.get(ch, {})
+            old_sources = old_row.get("sources")
+            old_sources = old_sources if isinstance(old_sources, list) else []
+            if role == "sub" and sub_mode == "mono":
+                source_template = next(
+                    (source for source in old_sources if isinstance(source, dict)),
+                    {},
+                )
+                source_gain = source_template.get("gain", 0.0)
+                try:
+                    source_gain = float(source_gain)
+                except (TypeError, ValueError):
+                    source_gain = 0.0
+                if len(old_sources) < 2:
+                    source_gain -= 6.02
+                sources = []
+                for input_ch in (0, 1):
+                    source = copy.deepcopy(source_template)
+                    source.update({
+                        "channel": input_ch,
+                        "gain": source_gain,
+                        "inverted": sub_inverted,
+                    })
+                    source.setdefault("mute", None)
+                    source.setdefault("scale", None)
+                    sources.append(source)
+            else:
+                source = next(
+                    (
+                        copy.deepcopy(item)
+                        for item in old_sources
+                        if isinstance(item, dict)
+                    ),
+                    {
+                        "channel": ch % 2,
+                        "gain": 0.0,
+                        "inverted": False,
+                        "mute": None,
+                        "scale": None,
+                    },
+                )
+                if role == "sub":
+                    source["inverted"] = sub_inverted
+                sources = [source]
+            row = copy.deepcopy(old_row)
+            row.update({
+                "dest": ch,
+                "sources": sources,
+                "mute": old_row.get("mute") if ch in old_active_channels else None,
+            })
+            new_mapping.append(row)
+    active_destinations = set(channels)
+    for ch in range(8):
+        if ch in active_destinations:
+            continue
+        row = copy.deepcopy(old_rows.get(ch, {}))
+        sources = row.get("sources")
+        if not isinstance(sources, list) or not sources:
+            sources = [{
+                "channel": ch % 2,
+                "gain": 0.0,
+                "inverted": False,
+                "mute": None,
+                "scale": None,
+            }]
+        row.update({"dest": ch, "sources": sources, "mute": True})
+        new_mapping.append(row)
+    new_mapping.sort(key=lambda row: row["dest"])
+    mixer["mapping"] = new_mapping
+
+    for band in layout:
+        for kind in ("highpass", "lowpass"):
+            name = topology_xover_names(band["role"])[kind]
+            value = topology_xover_value(cfg, profile, band["role"], kind)
+            suffix = "Highpass" if kind == "highpass" else "Lowpass"
+            if band["role"] == "sub" and kind == "lowpass":
+                value["freq"] = sub_cutoff_hz
+            old_filter = filters.get(name)
+            filters[name] = {
+                "type": "BiquadCombo",
+                "description": old_filter.get("description") if isinstance(old_filter, dict) else None,
+                "parameters": {
+                    "type": value["type"] + suffix,
+                    "freq": value["freq"],
+                    "order": value["order"],
+                },
+            }
+
+    delay_names = {}
+    for band in layout:
+        role = band["role"]
+        for index, ch in enumerate(band["channels"]):
+            delay_name = old_delay_names.get(ch)
+            if not delay_name:
+                if role == "sub" and sub_mode == "mono":
+                    delay_name = "ajuste_sub"
+                else:
+                    side = "L" if index % 2 == 0 else "R"
+                    delay_name = {
+                        "low": f"ajuste_grave_{side}",
+                        "mid": f"ajuste_medio_{side}",
+                        "high": f"ajuste_agudo_{side}",
+                        "sub": f"ajuste_sub_{side}",
+                        "sup": f"ajuste_sup_{side}",
+                    }[role]
+            filter_cfg = filters.get(delay_name)
+            if not isinstance(filter_cfg, dict) or filter_cfg.get("type") != "Delay":
+                delay_name = f"{delay_name}_ch{ch}"
+                filter_cfg = filters.get(delay_name)
+            if not isinstance(filter_cfg, dict):
+                filters[delay_name] = {
+                    "type": "Delay",
+                    "description": None,
+                    "parameters": {"delay": 0.0, "unit": "ms", "subsample": False},
+                }
+            delay_names[ch] = delay_name
+
+    cfg.setdefault("devices", {}).setdefault("playback", {})["channels"] = 8
+    pipeline = cfg.get("pipeline")
+    if not isinstance(pipeline, list):
+        raise ValueError("La configuración del pipeline no es válida")
+    mixer_index = next(
+        (
+            index for index, step in enumerate(pipeline)
+            if isinstance(step, dict)
+            and step.get("type") == "Mixer"
+            and step.get("name") == "stereo_a_3vias"
+        ),
+        None,
+    )
+    old_xover_names = {
+        name
+        for role in ("low", "mid", "high", "sub", "sup")
+        for name in topology_xover_names(role).values()
+    }
+    old_delay_set = set(old_delay_names.values())
+    generated_steps = [
+        {"type": "Mixer", "name": "stereo_a_3vias", "description": None, "bypassed": None}
+    ]
+    for band in layout:
+        names = topology_xover_names(band["role"])
+        for ch in band["channels"]:
+            generated_steps.append({
+                "type": "Filter",
+                "channels": [ch],
+                "names": [
+                    names["highpass"],
+                    names["lowpass"],
+                    delay_names[ch],
+                ],
+            })
+
+    new_pipeline = []
+    if mixer_index is None:
+        new_pipeline.extend(generated_steps)
+        new_pipeline.extend(copy.deepcopy(pipeline))
+        cfg["pipeline"] = new_pipeline
+        return cfg
+
+    mixer_inserted = False
+    for index, step in enumerate(pipeline):
+        if (
+            isinstance(step, dict)
+            and step.get("type") == "Mixer"
+            and step.get("name") == "stereo_a_3vias"
+        ):
+            if not mixer_inserted:
+                new_pipeline.extend(generated_steps)
+                mixer_inserted = True
+            continue
+        if (
+            mixer_inserted
+            and isinstance(step, dict)
+            and step.get("type") == "Filter"
+            and isinstance(step.get("channels"), list)
+            and isinstance(step.get("names"), list)
+        ):
+            remaining_names = [
+                name for name in step["names"]
+                if name not in old_xover_names and name not in old_delay_set
+            ]
+            remaining_channels = [
+                ch for ch in step["channels"] if ch in channels
+            ]
+            if remaining_names and remaining_channels:
+                retained_step = copy.deepcopy(step)
+                retained_step["channels"] = remaining_channels
+                retained_step["names"] = remaining_names
+                new_pipeline.append(retained_step)
+            continue
+        new_pipeline.append(copy.deepcopy(step))
+    if not mixer_inserted:
+        new_pipeline.extend(generated_steps)
+    cfg["pipeline"] = new_pipeline
+    return cfg
 
 def fir_channel_active(cfg, ch):
     pipeline = cfg.get("pipeline", [])
@@ -78,31 +866,58 @@ def fir_channel_active(cfg, ch):
 
 @dsp_bp.route("/api/strips")
 def get_strips():
+    c = None
     try:
         c = get_cdsp()
         cfg = c.config.active()
-        cap, pb = c.levels.capture_rms(), c.levels.playback_rms()
-        c.disconnect()
-        m = cfg.get("mixers").get("stereo_a_3vias").get("mapping")
-        flt = cfg.get("filters")
-        n_ch = len(m)
-        d_names = get_delay_names(n_ch)
-        outs = list()
-        for i in range(n_ch):
-            s = m[i].get("sources")[0]
+        cap, pb = get_signal_rms(c)
+        mapping = (cfg.get("mixers") or {}).get("stereo_a_3vias", {}).get("mapping") or []
+        flt = cfg.get("filters") or {}
+        topology = get_topology_info(cfg)
+        rows_by_dest = {
+            row.get("dest"): row
+            for row in mapping
+            if isinstance(row, dict) and row.get("dest") in topology["active_channels"]
+        }
+        outs = []
+        for ch in topology["active_channels"]:
+            row = rows_by_dest.get(ch)
+            if row is None:
+                continue
+            sources = row.get("sources") or []
+            if not sources:
+                continue
+            source = sources[0]
+            delay_name = get_strip_delay_name(cfg, ch)
+            delay_params = ((flt.get(delay_name) or {}).get("parameters") or {})
             outs.append({
-                "ch": i,
-                "in_ch": s.get("channel", 0),
-                "gain": s.get("gain", 0.0),
-                "inverted": s.get("inverted", False),
-                "mute": s.get("mute", False),
-                "delay": flt.get(d_names[i]).get("parameters").get("delay", 0.0),
-                "rms": round(pb[i], 1) if len(pb) > i else -60.0,
-                "fir_active": fir_channel_active(cfg, i),
+                "ch": ch,
+                "in_ch": source.get("channel", 0),
+                "in_chs": [
+                    item.get("channel")
+                    for item in sources
+                    if isinstance(item, dict) and item.get("channel") in (0, 1)
+                ],
+                "gain": source.get("gain", 0.0),
+                "inverted": source.get("inverted", False),
+                "mute": bool(row.get("mute", False)) or any(
+                    bool(item.get("mute", False)) for item in sources if isinstance(item, dict)
+                ),
+                "delay": delay_params.get("delay", 0.0),
+                "rms": round(pb[ch], 1) if len(pb) > ch else -60.0,
+                "fir_active": fir_channel_active(cfg, ch),
             })
-        return jsonify({"ok": True, "inputs": (round(cap[0], 1), round(cap[1], 1)), "outputs": outs})
+        return jsonify({
+            "ok": True,
+            "inputs": (round(cap[0], 1), round(cap[1], 1)),
+            "outputs": outs,
+            "topology": topology,
+        })
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
+    finally:
+        if c is not None:
+            c.disconnect()
 
 @dsp_bp.route("/api/strip_set", methods=("POST",))
 def strip_set():
@@ -131,7 +946,6 @@ def strip_set():
         if not isinstance(sources, list) or not sources:
             raise ValueError(f"El canal {ch} no tiene fuentes válidas")
 
-        d_names = get_delay_names(len(mapping))
         if param == "in_ch":
             sources[0]["channel"] = int(val)
         elif param == "gain":
@@ -159,7 +973,10 @@ def strip_set():
             for source in sources:
                 source["mute"] = muted
         elif param == "delay":
-            cfg.get("filters").get(d_names[ch]).get("parameters")["delay"] = max(0.0, round(float(val), 3))
+            delay_name = get_strip_delay_name(cfg, ch)
+            if delay_name is None:
+                raise ValueError(f"El canal {ch} no tiene un filtro de retardo activo")
+            cfg.get("filters").get(delay_name).get("parameters")["delay"] = max(0.0, round(float(val), 3))
         else:
             raise ValueError(f"Parámetro no válido: {param}")
 
@@ -180,7 +997,7 @@ def strip_set():
             check=False,
         )
         if validation.returncode != 0:
-            error = validation.stderr.strip() or validation.stdout.strip()
+            error = validation.stdout.strip() or validation.stderr.strip()
             raise ValueError(f"Configuración CamillaDSP no válida: {error}")
 
         os.replace(temp_path, active_config_path)
@@ -332,107 +1149,87 @@ def channel_fir(ch):
 def channel_xover(ch):
     c = None
     try:
-        if ch not in range(8):
-            return jsonify({"ok": False, "error": "Canal de salida no válido"}), 404
-
-        updates = None
-        if request.method == "POST":
-            data = request.get_json(silent=True)
-            if not isinstance(data, dict) or not isinstance(data.get("filters"), dict):
-                return jsonify({"ok": False, "error": "Se requiere un objeto 'filters'"}), 400
-            updates = {}
-            for kind, filter_name in get_xover_map(8)[ch].items():
-                values = data["filters"].get(kind)
-                if not isinstance(values, dict):
-                    return jsonify({"ok": False, "error": f"Falta la configuración de {kind}"}), 400
-                filter_type = values.get("type")
-                suffix = "Lowpass" if kind == "lowpass" else "Highpass"
-                if filter_type in (f"LinkwitzRiley{suffix}", f"Butterworth{suffix}"):
-                    filter_type = filter_type[:-len(suffix)]
-                if filter_type not in XOVER_TYPES:
-                    return jsonify({"ok": False, "error": f"Tipo de filtro no válido para {kind}"}), 400
-                try:
-                    freq = float(values.get("freq"))
-                    order = int(values.get("order"))
-                except (TypeError, ValueError):
-                    return jsonify({"ok": False, "error": f"Frecuencia u orden no válidos para {kind}"}), 400
-                if not math.isfinite(freq) or not 20 <= freq <= 20000:
-                    return jsonify({"ok": False, "error": "La frecuencia debe estar entre 20 y 20000 Hz"}), 400
-                if order not in XOVER_ORDERS or str(values.get("order")) not in ("2", "4", "6", "8"):
-                    return jsonify({"ok": False, "error": "El orden debe ser 2, 4, 6 u 8"}), 400
-                updates[filter_name] = {
-                    "type": filter_type + suffix,
-                    "freq": freq,
-                    "order": order,
-                }
-
         c = get_cdsp()
         try:
             cfg = c.config.active()
-            n_ch_x = len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6
-            xmap = get_xover_map(n_ch_x)
-            if ch not in xmap:
-                return jsonify({'ok': False, 'error': 'Canal de salida no válido'}), 404
-            n_ch_x = len(cfg.get('mixers', {}).get('stereo_a_3vias', {}).get('mapping', [])) or 6
-            xmap = get_xover_map(n_ch_x)
-            if ch not in xmap:
-                return jsonify({'ok': False, 'error': 'Canal de salida no válido'}), 200
-            filters = cfg.get("filters", {})
-            if not isinstance(filters, dict):
-                if updates is not None:
-                    return jsonify({"ok": False, "error": "La configuración de filtros no es válida"}), 404
-                filters = {}
+            topology = get_topology_info(cfg)
+            band = next(
+                (item for item in topology["bands"] if ch in item["channels"]),
+                None,
+            )
+            if band is None:
+                return jsonify({"ok": False, "error": "Canal de salida no válido"}), 404
 
-            result = {}
-            for kind, filter_name in xmap[ch].items():
-                filter_config = filters.get(filter_name)
-                parameters = (
-                    filter_config.get("parameters")
-                    if isinstance(filter_config, dict)
-                    else None
-                )
-                if updates is None:
-                    suffix = "Lowpass" if kind == "lowpass" else "Highpass"
-                    default = XOVER_DEFAULTS[ch][kind]
-                    if isinstance(parameters, dict):
-                        filter_type = parameters.get("type")
-                        try:
-                            freq = float(parameters.get("freq"))
-                            order = int(parameters.get("order"))
-                        except (TypeError, ValueError):
-                            parameters = None
-                        else:
-                            if (
-                                filter_type not in (f"LinkwitzRiley{suffix}", f"Butterworth{suffix}")
-                                or not math.isfinite(freq)
-                                or not 20 <= freq <= 20000
-                                or order not in XOVER_ORDERS
-                                or str(parameters.get("order")) not in ("2", "4", "6", "8")
-                            ):
-                                parameters = None
-                    if parameters is None:
-                        result[kind] = default.copy()
-                    else:
-                        result[kind] = {
-                            "type": filter_type,
-                            "freq": freq,
-                            "order": order,
-                        }
-                    continue
-
-                if not isinstance(filter_config, dict) or not isinstance(parameters, dict):
-                    return jsonify({"ok": False, "error": f"No existe una configuración válida para '{filter_name}'"}), 404
-                parameters.update(updates[filter_name])
-                filter_config["parameters"] = parameters
-                result[kind] = {
-                    "type": parameters.get("type"),
-                    "freq": parameters.get("freq"),
-                    "order": parameters.get("order"),
-                }
-
-            if updates is not None:
+            result = {
+                "highpass": band["highpass"],
+                "lowpass": band["lowpass"],
+            }
+            if request.method == "POST":
+                data = request.get_json(silent=True)
+                if not isinstance(data, dict) or not isinstance(data.get("filters"), dict):
+                    return jsonify({"ok": False, "error": "Se requiere un objeto 'filters'"}), 400
+                filters = cfg.setdefault("filters", {})
+                for kind in ("highpass", "lowpass"):
+                    values = data["filters"].get(kind)
+                    if not isinstance(values, dict):
+                        return jsonify({"ok": False, "error": f"Falta la configuración de {kind}"}), 400
+                    suffix = "Highpass" if kind == "highpass" else "Lowpass"
+                    filter_type = values.get("type")
+                    if filter_type in (f"LinkwitzRiley{suffix}", f"Butterworth{suffix}"):
+                        filter_type = filter_type[:-len(suffix)]
+                    if filter_type not in XOVER_TYPES:
+                        return jsonify({"ok": False, "error": f"Tipo de filtro no válido para {kind}"}), 400
+                    try:
+                        freq = float(values.get("freq"))
+                        order = int(values.get("order"))
+                    except (TypeError, ValueError):
+                        return jsonify({"ok": False, "error": f"Frecuencia u orden no válidos para {kind}"}), 400
+                    if not math.isfinite(freq) or not 20 <= freq <= 20000:
+                        return jsonify({"ok": False, "error": "La frecuencia debe estar entre 20 y 20000 Hz"}), 400
+                    limit = next(
+                        (
+                            item for item in topology["driver_limits"]
+                            if item["role"] == band["role"]
+                        ),
+                        None,
+                    )
+                    bypass = (kind == "highpass" and freq == 20) or (
+                        kind == "lowpass" and freq == 20000
+                    )
+                    if (
+                        limit
+                        and not bypass
+                        and not limit["minHz"] <= freq <= limit["maxHz"]
+                    ):
+                        return jsonify({
+                            "ok": False,
+                            "error": (
+                                f"{kind} para {band['name']} debe estar entre "
+                                f"{limit['minHz']:g} y {limit['maxHz']:g} Hz"
+                            ),
+                        }), 400
+                    if order not in XOVER_ORDERS or str(values.get("order")) not in ("2", "4", "6", "8"):
+                        return jsonify({"ok": False, "error": "El orden debe ser 2, 4, 6 u 8"}), 400
+                    filter_name = band[f"{kind}_filter"]
+                    filter_config = filters.setdefault(
+                        filter_name,
+                        {"type": "BiquadCombo", "description": None, "parameters": {}},
+                    )
+                    filter_config["type"] = "BiquadCombo"
+                    parameters = filter_config.setdefault("parameters", {})
+                    parameters.update({
+                        "type": filter_type + suffix,
+                        "freq": freq,
+                        "order": order,
+                    })
+                    result[kind] = {
+                        "type": filter_type,
+                        "freq": freq,
+                        "order": order,
+                        "on": freq > 20 if kind == "highpass" else freq < 20000,
+                    }
                 c.config.set_active(cfg)
-            return jsonify({"ok": True, "ch": ch, "filters": result})
+            return jsonify({"ok": True, "ch": ch, "filters": result, "band": band["role"]})
         finally:
             c.disconnect()
     except Exception as e:
@@ -629,6 +1426,52 @@ def save_yaml():
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 200
 
+@dsp_bp.route("/api/save_active_yaml", methods=("POST",))
+def save_active_yaml():
+    import subprocess
+    import tempfile
+
+    c = None
+    temp_path = None
+    try:
+        c = get_cdsp()
+        cfg = c.config.active()
+        c.disconnect()
+        c = None
+
+        temp_fd, temp_path = tempfile.mkstemp(
+            prefix=".active_config_",
+            suffix=".yml",
+            dir=ACTIVE_CONFIG_PATH.parent,
+        )
+        with os.fdopen(temp_fd, "w", encoding="utf-8") as temp_file:
+            yaml.safe_dump(cfg, temp_file, sort_keys=False, allow_unicode=True)
+        if ACTIVE_CONFIG_PATH.exists():
+            os.chmod(temp_path, ACTIVE_CONFIG_PATH.stat().st_mode & 0o777)
+
+        validation = subprocess.run(
+            ["camilladsp", "-c", temp_path],
+            cwd=ACTIVE_CONFIG_PATH.parent,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if validation.returncode != 0:
+            error = validation.stderr.strip() or validation.stdout.strip()
+            raise ValueError(error or "CamillaDSP rechazó la configuración activa")
+
+        os.replace(temp_path, ACTIVE_CONFIG_PATH)
+        temp_path = None
+        return jsonify({"ok": True, "path": str(ACTIVE_CONFIG_PATH)}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
+        if c is not None:
+            c.disconnect()
+
 @dsp_bp.route("/api/presets", methods=("GET", "POST"))
 def system_presets():
     try:
@@ -667,65 +1510,235 @@ def system_presets():
 
 @dsp_bp.route("/api/topology", methods=("GET", "POST"))
 def system_topology():
+    import subprocess
+    import tempfile
+    import yaml
+
     c = None
+    temp_path = None
     try:
         c = get_cdsp()
+        current_cfg = c.config.active()
+        if ACTIVE_CONFIG_PATH.exists():
+            with ACTIVE_CONFIG_PATH.open(encoding="utf-8") as config_file:
+                persisted_cfg = yaml.safe_load(config_file) or {}
+            if not isinstance(persisted_cfg, dict):
+                raise ValueError("active_config.yml debe contener un objeto YAML")
+            current_cfg = persisted_cfg
+        current_topology = get_topology_info(current_cfg)
+        if request.method == "GET":
+            sync_topology_ui_state(current_topology)
+            return jsonify({"ok": True, **current_topology}), 200
+
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"ok": False, "error": "Se requiere un objeto JSON"}), 400
+
+        profile = data.get("profile")
+        if profile is None and data.get("ways") is not None:
+            try:
+                profile = {2: "2v", 3: "3v", 4: "4v"}.get(int(data["ways"]))
+            except (TypeError, ValueError):
+                profile = None
+        if profile not in ("2v", "2v+sub", "3v", "3v+sub", "4v"):
+            return jsonify({"ok": False, "error": "Perfil de topología no válido"}), 400
+        has_sub = profile in ("2v+sub", "3v+sub")
+        sub_mode = data.get("sub_mode", current_topology["sub_mode"] or "mono")
+        if has_sub and sub_mode not in ("mono", "stereo"):
+            return jsonify({"ok": False, "error": "El modo del sub debe ser mono o stereo"}), 400
+        if not has_sub:
+            sub_mode = None
+        sub_inverted = data.get("sub_inverted", current_topology["sub_inverted"])
+        if not isinstance(sub_inverted, bool):
+            return jsonify({"ok": False, "error": "La fase del sub debe ser booleana"}), 400
         try:
-            cfg = c.config.active()
-            mixer = cfg.setdefault("mixers", {}).setdefault("stereo_a_3vias", {})
-            mapping = mixer.get("mapping", [])
-            cur_ways = max(2, min(4, len(mapping) // 2)) if mapping else 3
+            sub_cutoff_hz = float(
+                data.get(
+                    "sub_freq",
+                    data.get("sub_cutoff_hz", current_topology["sub_freq"]),
+                )
+            )
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Frecuencia de corte del sub no válida"}), 400
+        if not math.isfinite(sub_cutoff_hz) or not 20 <= sub_cutoff_hz <= 20000:
+            return jsonify({"ok": False, "error": "El corte del sub debe estar entre 20 y 20000 Hz"}), 400
 
-            if request.method == "GET":
-                return jsonify({"ok": True, "ways": cur_ways, "channels": cur_ways * 2}), 200
+        layout = get_topology_layout(profile, sub_mode)
+        driver_limits = None
+        if "driver_limits" in data:
+            try:
+                driver_limits = validate_driver_limits(data["driver_limits"], layout)
+            except ValueError as exc:
+                return jsonify({"ok": False, "error": str(exc)}), 400
 
-            data = request.get_json(silent=True) or {}
-            ways = int(data.get("ways", 3))
-            if ways not in (2, 3, 4):
-                return jsonify({"ok": False, "error": "Topologia debe ser 2, 3 o 4 vias"}), 200
+        cfg = build_topology_config(
+            current_cfg,
+            profile,
+            sub_mode,
+            sub_inverted,
+            sub_cutoff_hz,
+        )
+        if driver_limits is not None:
+            clamp_config_to_driver_limits(cfg, layout, driver_limits)
+        temp_fd, temp_path = tempfile.mkstemp(
+            prefix=".active_config_",
+            suffix=".yml",
+            dir=ACTIVE_CONFIG_PATH.parent,
+        )
+        with os.fdopen(temp_fd, "w", encoding="utf-8") as temp_file:
+            yaml.safe_dump(cfg, temp_file, sort_keys=False, allow_unicode=True)
+        if ACTIVE_CONFIG_PATH.exists():
+            os.chmod(temp_path, ACTIVE_CONFIG_PATH.stat().st_mode & 0o777)
 
-            n_ch = ways * 2
-            cfg["devices"]["playback"]["channels"] = n_ch
-            mixer["channels"] = {"in": 2, "out": n_ch}
-            mixer["mapping"] = [
-                {"dest": i, "sources": [{"channel": i % 2, "gain": 0.0, "inverted": False, "mute": False, "scale": None}], "mute": None}
-                for i in range(n_ch)
-            ]
+        validation = subprocess.run(
+            ["camilladsp", "-c", temp_path],
+            cwd=ACTIVE_CONFIG_PATH.parent,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if validation.returncode != 0:
+            error = validation.stderr.strip() or validation.stdout.strip()
+            raise ValueError(error or "CamillaDSP rechazó la nueva topología")
 
-            flt = cfg.setdefault("filters", {})
-            for dn in get_delay_names(n_ch):
-                flt.setdefault(dn, {"type": "Delay", "description": None, "parameters": {"delay": 0.0, "unit": "ms", "subsample": True}})
-
-            presets_xover = {
-                2: [("corte_graves_hp", "LinkwitzRileyHighpass", 20.0, 4), ("corte_graves_lp", "LinkwitzRileyLowpass", 2000.0, 4),
-                    ("corte_agudos_hp", "LinkwitzRileyHighpass", 2000.0, 4), ("corte_agudos_lp", "LinkwitzRileyLowpass", 20000.0, 4)],
-                3: [("corte_graves_hp", "LinkwitzRileyHighpass", 20.0, 4), ("corte_graves_lp", "LinkwitzRileyLowpass", 300.0, 4),
-                    ("corte_medios_hp", "LinkwitzRileyHighpass", 300.0, 4), ("corte_medios_lp", "LinkwitzRileyLowpass", 3000.0, 4),
-                    ("corte_agudos_hp", "LinkwitzRileyHighpass", 3000.0, 4), ("corte_agudos_lp", "LinkwitzRileyLowpass", 20000.0, 4)],
-                4: [("corte_sub_hp", "LinkwitzRileyHighpass", 20.0, 4), ("corte_sub_lp", "LinkwitzRileyLowpass", 80.0, 4),
-                    ("corte_graves_hp", "LinkwitzRileyHighpass", 80.0, 4), ("corte_graves_lp", "LinkwitzRileyLowpass", 350.0, 4),
-                    ("corte_medios_hp", "LinkwitzRileyHighpass", 350.0, 4), ("corte_medios_lp", "LinkwitzRileyLowpass", 3200.0, 4),
-                    ("corte_agudos_hp", "LinkwitzRileyHighpass", 3200.0, 4), ("corte_agudos_lp", "LinkwitzRileyLowpass", 20000.0, 4)],
-            }
-            for fname, ftype, ffreq, ford in presets_xover[ways]:
-                flt[fname] = {"type": "BiquadCombo", "description": None, "parameters": {"type": ftype, "freq": ffreq, "order": ford}}
-
-            xmap = get_xover_map(n_ch)
-            dnames = get_delay_names(n_ch)
-            new_pipe = [{"type": "Mixer", "name": "stereo_a_3vias", "description": None, "bypassed": None}]
-            for ch in range(n_ch):
-                names = [xmap[ch]["highpass"], xmap[ch]["lowpass"], dnames[ch]]
-                if ch >= n_ch - 2 and "ganancia_seguridad_agudos" in flt:
-                    names.append("ganancia_seguridad_agudos")
-                new_pipe.append({"type": "Filter", "channels": [ch], "names": names, "description": None, "bypassed": None})
-            cfg["pipeline"] = new_pipe
-
-            c.config.set_active(cfg)
-            return jsonify({"ok": True, "ways": ways, "channels": n_ch}), 200
-        finally:
-            c.disconnect()
+        c.config.set_active(cfg)
+        os.replace(temp_path, ACTIVE_CONFIG_PATH)
+        temp_path = None
+        topology = get_topology_info(cfg)
+        sync_topology_ui_state(topology, driver_limits)
+        topology = get_topology_info(cfg)
+        return jsonify({"ok": True, **topology}), 200
     except Exception as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 200
+        return jsonify({"ok": False, "error": str(exc)}), 500
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
+        if c is not None:
+            c.disconnect()
+
+def get_throttled_status():
+    import subprocess
+    import time
+
+    with _THROTTLED_CACHE_LOCK:
+        now = time.monotonic()
+        if now - _THROTTLED_CACHE["checked_at"] < 4:
+            return {key: value for key, value in _THROTTLED_CACHE.items() if key != "checked_at"}
+
+        try:
+            result = subprocess.run(
+                ["vcgencmd", "get_throttled"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr.strip() or "vcgencmd get_throttled falló")
+            match = re.search(r"throttled=0x([0-9a-fA-F]+)", result.stdout)
+            if not match:
+                raise ValueError("Respuesta no válida de vcgencmd get_throttled")
+            flags = int(match.group(1), 16)
+            result_data = {
+                "active": bool(flags & 0xF),
+                "value": f"0x{flags:x}",
+                "error": None,
+            }
+        except (OSError, subprocess.SubprocessError, RuntimeError, ValueError) as exc:
+            result_data = {"active": None, "value": None, "error": str(exc)}
+
+        _THROTTLED_CACHE.update(checked_at=now, **result_data)
+        return result_data
+
+@dsp_bp.route("/api/sys_health", methods=("GET",))
+def api_sys_health():
+    try:
+        temperature_c = int(
+            Path("/sys/class/thermal/thermal_zone0/temp").read_text(encoding="utf-8").strip()
+        ) / 1000.0
+
+        meminfo = {}
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition(":")
+            fields = value.split()
+            if fields:
+                meminfo[key] = int(fields[0])
+        ram_total = meminfo["MemTotal"]
+        if ram_total <= 0:
+            raise ValueError("MemTotal no es válido en /proc/meminfo")
+        ram_available = meminfo.get("MemAvailable", meminfo.get("MemFree", 0))
+        swap_total = meminfo.get("SwapTotal", 0)
+        swap_free = meminfo.get("SwapFree", 0)
+        ram_used = max(0, ram_total - ram_available)
+        swap_used = max(0, swap_total - swap_free)
+        load1 = float(Path("/proc/loadavg").read_text(encoding="utf-8").split()[0])
+        throttled = get_throttled_status()
+
+        return jsonify({
+            "ok": True,
+            "temperature_c": round(temperature_c, 1),
+            "ram_percent": round(ram_used / ram_total * 100, 1),
+            "ram_used_mb": round(ram_used / 1024, 1),
+            "ram_total_mb": round(ram_total / 1024, 1),
+            "swap_percent": round(swap_used / swap_total * 100, 1) if swap_total else 0.0,
+            "swap_used_mb": round(swap_used / 1024, 1),
+            "swap_total_mb": round(swap_total / 1024, 1),
+            "load1": round(load1, 2),
+            "throttled": throttled["active"],
+            "throttled_value": throttled["value"],
+            "throttled_error": throttled["error"],
+        }), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+def get_kiosk_service_state():
+    import subprocess
+
+    result = subprocess.run(
+        ["systemctl", "is-active", "hdmi-kiosk.service"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    state = result.stdout.strip()
+    if result.returncode not in (0, 3) or state not in (
+        "active", "inactive", "failed", "activating", "deactivating", "reloading"
+    ):
+        raise RuntimeError(result.stderr.strip() or state or "No se pudo consultar hdmi-kiosk.service")
+    return state
+
+@dsp_bp.route("/api/kiosk", methods=("GET", "POST"))
+def api_kiosk():
+    import subprocess
+
+    if request.method == "GET":
+        try:
+            state = get_kiosk_service_state()
+            return jsonify({"ok": True, "state": state, "active": state == "active"}), 200
+        except Exception as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 500
+
+    data = request.get_json(silent=True)
+    action = data.get("action") if isinstance(data, dict) else None
+    if action not in ("start", "stop"):
+        return jsonify({"ok": False, "error": "La acción debe ser start o stop"}), 400
+    try:
+        result = subprocess.run(
+            ["sudo", "-n", "systemctl", action, "hdmi-kiosk.service"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        if result.returncode != 0:
+            error = result.stderr.strip() or result.stdout.strip()
+            raise RuntimeError(error or f"systemctl {action} falló")
+        state = get_kiosk_service_state()
+        return jsonify({"ok": True, "state": state, "active": state == "active"}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
 
 @dsp_bp.route("/api/download_manual")
 def download_manual():
