@@ -1,5 +1,6 @@
 let currentVol=-30.0, phaseAngle=0, stripCache={}, activePeqCh=0, peqBands=[], activeXoverCh=0, xoverFilters={}, activeFirCh=0, firEnabled=false, firRequestId=0, vuAnimationFrame=null, vuInputLevels=[-60,-60];
 let stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
+let currentTopology = null, topologyLoaded = false;
 const bandColors = ["#00e676", "#00b0ff", "#ffab00", "#ff5252", "#e040fb", "#18ffff", "#ffd740", "#69f0ae"];
 const vuNeedleStates = {
   L: {needleDb:-20,lastTime:0},
@@ -24,17 +25,26 @@ function toggleTheme(){
 
 function buildStrips() {
   const b = document.getElementById("strips-board");
-  if (!b || b.innerHTML !== "") return;
+  if (!b) return;
+  const topologyKey = JSON.stringify(stripNames);
+  const lastOutput = stripNames.length - 1;
+  if (
+    b.dataset.topologyKey === topologyKey
+    && b.querySelectorAll(".strip").length === stripNames.length + 2
+    && b.querySelector("#in-rms-0")
+    && (lastOutput < 0 || b.querySelector("#st-in0-" + lastOutput))
+  ) return;
   let h = "";
   for (let i = 0; i < 2; i++) {
     h += `<div class="strip"><div class="strip-hdr">Input ${i+1}</div><div style="font-size:0.72rem;color:var(--muted)">RMS (dBFS)<br><strong id="in-rms-${i}" style="color:var(--text);font-size:0.9rem">-60.0</strong></div><div class="s-meter"><div class="s-fill" id="in-bar-${i}"></div></div><div style="color:var(--muted);font-size:0.75rem">Gain: 0.0 dB</div><button class="s-btn" onclick="openPeq(0)">PEQ IN</button></div>`;
   }
   h += `<div></div>`;
   for (let c = 0; c < stripNames.length; c++) {
+    const inputChannel = Number(stripCache[c]?.in_ch);
     h += `<div class="strip">
       <div class="strip-hdr">${stripNames[c]}</div>
-      <button class="s-btn" id="st-in0-${c}" onclick="setStrip(${c},'in_ch',0)">INPUT 1</button>
-      <button class="s-btn" id="st-in1-${c}" onclick="setStrip(${c},'in_ch',1)">INPUT 2</button>
+      <button class="s-btn ${inputChannel === 0 ? "on" : ""}" id="st-in0-${c}" onclick="setStrip(${c},'in_ch',0)">INPUT 1</button>
+      <button class="s-btn ${inputChannel === 1 ? "on" : ""}" id="st-in1-${c}" onclick="setStrip(${c},'in_ch',1)">INPUT 2</button>
       <button class="s-btn" style="border-color:var(--accent);color:var(--text)" onclick="openPeq(${c})">PEQ</button>
       <button class="s-btn" onclick="openXover(${c})">CROSSOVER</button>
       <button class="s-btn" id="st-fir-${c}" onclick="openFir(${c})">FIR</button>
@@ -47,6 +57,7 @@ function buildStrips() {
     </div>`;
   }
   b.innerHTML = h;
+  b.dataset.topologyKey = topologyKey;
 }
 
 let selectedPeqIdx = 0, draggingPeqIdx = -1, peqEventsBound = false;
@@ -738,8 +749,58 @@ function animateAnalogVus() {
   vuAnimationFrame = requestAnimationFrame(animateAnalogVus);
 }
 
-async function updateAll() {
+async function syncStrips(stripsData = null) {
+  if (!topologyLoaded) return;
   buildStrips();buildAlignBoard(); if(typeof syncDelayRefOptions==='function') syncDelayRefOptions();
+  let ds = stripsData;
+  if (!ds) {
+    const rs = await fetch("/api/strips");
+    ds = await rs.json();
+  }
+  if (!ds.ok) return;
+  ds.inputs.forEach((v, i) => {
+    const label = document.getElementById("in-rms-" + i);
+    const bar = document.getElementById("in-bar-" + i);
+    const db = Math.max(-60, v);
+    if (label) label.innerText = db.toFixed(1);
+    if (bar) bar.style.height = Math.max(4, ((db + 60) / 60) * 100) + "%";
+  });
+  ds.outputs.forEach(o => {
+    stripCache[o.ch] = o;
+    const input0 = document.getElementById("st-in0-" + o.ch);
+    const input1 = document.getElementById("st-in1-" + o.ch);
+    const delay = document.getElementById("st-del-" + o.ch);
+    const gain = document.getElementById("st-gain-" + o.ch);
+    const inverted = document.getElementById("st-inv-" + o.ch);
+    const mute = document.getElementById("st-mut-" + o.ch);
+    const fir = document.getElementById("st-fir-" + o.ch);
+    const rms = document.getElementById("st-rms-" + o.ch);
+    const bar = document.getElementById("st-bar-" + o.ch);
+    if (input0) input0.classList.toggle("on", o.in_ch === 0);
+    if (input1) input1.classList.toggle("on", o.in_ch === 1);
+    if (delay) delay.innerText = o.delay.toFixed(2);
+    if (gain) gain.innerText = o.gain.toFixed(1);
+    if (inverted) inverted.classList.toggle("inv", o.inverted);
+    const range = document.getElementById("al-rng-" + o.ch);
+    if (range && document.activeElement !== range) range.value = o.delay;
+    previewAlign(o.ch, o.delay);
+    const alignInvert = document.getElementById("al-inv-" + o.ch);
+    if (alignInvert) {
+      alignInvert.classList.toggle("inv", o.inverted);
+      alignInvert.innerText = o.inverted ? "180° INV" : "0° NORM";
+    }
+    if (mute) mute.classList.toggle("mut", Boolean(o.mute));
+    if (fir) fir.classList.toggle("on", o.fir_active);
+    const db = Math.max(-60, o.rms);
+    if (rms) rms.innerText = db.toFixed(1);
+    if (bar) bar.style.height = Math.max(4, ((db + 60) / 60) * 100) + "%";
+  });
+}
+
+async function updateAll() {
+  if (topologyLoaded) {
+    buildStrips();buildAlignBoard(); if(typeof syncDelayRefOptions==='function') syncDelayRefOptions();
+  }
   try {
     const r = await fetch("/api/status"), d = await r.json();
     if (d.ok) {
@@ -771,34 +832,21 @@ async function updateAll() {
         fetchAlbumReview(d.media.artist || "", d.media.album || "", d.media.title || "");
       }
     }
-    const rs = await fetch("/api/strips"), ds = await rs.json();
-    if (ds.ok) {
-      ds.inputs.forEach((v, i) => {
-        const db = Math.max(-60, v);
-        document.getElementById("in-rms-"+i).innerText = db.toFixed(1);
-        document.getElementById("in-bar-"+i).style.height = Math.max(4, ((db+60)/60)*100) + "%";
-      });
-      ds.outputs.forEach(o => {
-        stripCache[o.ch] = o;
-        document.getElementById("st-in0-"+o.ch).classList.toggle("on", o.in_ch === 0);
-        document.getElementById("st-in1-"+o.ch).classList.toggle("on", o.in_ch === 1);
-        document.getElementById("st-del-"+o.ch).innerText = o.delay.toFixed(2);
-        document.getElementById("st-gain-"+o.ch).innerText = o.gain.toFixed(1);
-        document.getElementById("st-inv-"+o.ch).classList.toggle("inv", o.inverted);const r=document.getElementById("al-rng-"+o.ch);if(r&&document.activeElement!==r)r.value=o.delay;previewAlign(o.ch,o.delay);const b=document.getElementById("al-inv-"+o.ch);if(b){b.classList.toggle("inv",o.inverted);b.innerText=o.inverted?"180° INV":"0° NORM";}
-        document.getElementById("st-mut-"+o.ch).classList.toggle("mut", Boolean(o.mute));
-        document.getElementById("st-fir-"+o.ch).classList.toggle("on", o.fir_active);
-        const db = Math.max(-60, o.rms);
-        document.getElementById("st-rms-"+o.ch).innerText = db.toFixed(1);
-
-        document.getElementById("st-bar-"+o.ch).style.height = Math.max(4, ((db+60)/60)*100) + "%";
-      });
-    }
+    await syncStrips();
   } catch (e) {}
 }
 
 async function changeVol(d) { await fetch("/api/volume", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({volume: currentVol + d})}); updateAll(); }
 async function toggleMute() { await fetch("/api/mute", {method:"POST"}); updateAll(); }
-async function setStrip(ch, param, val) { await fetch("/api/strip_set", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ch, param, val})}); updateAll(); }
+async function setStrip(ch, param, val) {
+  const response = await fetch("/api/strip_set", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({ch, param, val})
+  });
+  const data = await response.json();
+  if (response.ok && data.ok) await syncStrips();
+}
 function stepStrip(ch, param, delta) { setStrip(ch, param, (stripCache[ch] ? stripCache[ch][param] : 0) + delta); }
 
 let statusBusy = false;
@@ -814,7 +862,16 @@ async function fastTelemetryTick() {
       updateAnalogVULevels(d.cap_rms[0], d.cap_rms[1]);
       for (let i = 0; i < stripNames.length; i++) {
         const el = document.getElementById("m" + i);
-        if (el && d.pb_rms[i] !== undefined) { const rawDb = d.pb_rms[i]; const sDb = (typeof applyVuSens === "function") ? applyVuSens(rawDb) : rawDb; el.style.height = (rawDb <= -65 ? 0 : Math.max(0, Math.min(100, ((sDb + 60) / 60) * 100))) + "%"; }
+        if (d.pb_rms[i] !== undefined) {
+          const rawDb = d.pb_rms[i];
+          const sDb = (typeof applyVuSens === "function") ? applyVuSens(rawDb) : rawDb;
+          if (el) el.style.height = (rawDb <= -65 ? 0 : Math.max(0, Math.min(100, ((sDb + 60) / 60) * 100))) + "%";
+          const stripRms = document.getElementById("st-rms-" + i);
+          const stripBar = document.getElementById("st-bar-" + i);
+          const db = Math.max(-60, rawDb);
+          if (stripRms) stripRms.innerText = db.toFixed(1);
+          if (stripBar) stripBar.style.height = Math.max(4, ((db + 60) / 60) * 100) + "%";
+        }
       }
       drawScopeAndRta(d.cap_rms[0], d.cap_rms[1], d.pb_rms);
       if (typeof drawStudioRta === 'function') drawStudioRta(d.pb_rms); if (typeof drawXoverRta === 'function') drawXoverRta(d.pb_rms);
@@ -1019,7 +1076,18 @@ async function applyXover3All() {
   setTimeout(() => { if (msg) msg.innerText = ""; }, 2200);
 }
 
-window.onload = () => { updateAll(); loadFirProfile(); loadPresets(); loadSystemTopology(); };
+window.onload = async () => {
+  try {
+    await loadSystemTopology();
+  } catch (error) {
+    const message = document.getElementById("topo-msg");
+    if (message) message.innerText = "Error cargando topología: " + error.message;
+    console.error("No se pudo cargar la topología activa", error);
+  }
+  updateAll();
+  loadFirProfile();
+  loadPresets();
+};
 
 
 
@@ -1318,16 +1386,17 @@ function xoverNodeCoords(w, side, flt, W, H) {
 
 let currentWays = 3;
 
-function applyTopologyToUI(ways) {
-  currentWays = ways;
-  document.documentElement.style.setProperty("--num-outs", ways * 2);
+function applyTopologyToUI(ways, topology = {}) {
+  currentWays = Number(ways);
+  currentTopology = topology;
+  if (Array.isArray(topology.outputs)) stripNames = topology.outputs.slice();
+  document.documentElement.style.setProperty("--num-outs", stripNames.length || currentWays * 2);
   [2, 3, 4].forEach(w => {
     const b = document.getElementById("topo-btn-" + w);
-    if (b) b.classList.toggle("active", w === ways);
+    if (b) b.classList.toggle("active", w === currentWays);
   });
 
-  if (ways === 2) {
-    stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (AG L)", "OUT 4 (AG R)"];
+  if (currentWays === 2) {
     xover3State = [
       {name:"1. GRAVES (LOW)", chs:[0,1], color:"#f87171", hp:{on:true, freq:25, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:2000, order:4, type:"LinkwitzRiley"}},
       {name:"2. AGUDOS (HIGH)", chs:[2,3], color:"#38bdf8", hp:{on:true, freq:2000, order:4, type:"LinkwitzRiley"}, lp:{on:false, freq:20000, order:4, type:"LinkwitzRiley"}}
@@ -1336,8 +1405,7 @@ function applyTopologyToUI(ways) {
       {name:"1. GRAVES (LOW)", minHz:20, maxHz:5000},
       {name:"2. AGUDOS (HIGH)", minHz:1000, maxHz:20000}
     ];
-  } else if (ways === 4) {
-    stripNames = ["OUT 1 (SUB L)", "OUT 2 (SUB R)", "OUT 3 (GR L)", "OUT 4 (GR R)", "OUT 5 (MD L)", "OUT 6 (MD R)", "OUT 7 (AG L)", "OUT 8 (AG R)"];
+  } else if (currentWays === 4) {
     xover3State = [
       {name:"1. SUBGRAVE (SUB)", chs:[0,1], color:"#c084fc", hp:{on:true, freq:20, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:80, order:4, type:"LinkwitzRiley"}},
       {name:"2. GRAVES (LOW)", chs:[2,3], color:"#f87171", hp:{on:true, freq:80, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:350, order:4, type:"LinkwitzRiley"}},
@@ -1351,7 +1419,6 @@ function applyTopologyToUI(ways) {
       {name:"4. AGUDOS (HIGH)", minHz:1500, maxHz:20000}
     ];
   } else {
-    stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
     xover3State = [
       {name:"1. GRAVES (LOW)", chs:[0,1], color:"#f87171", hp:{on:true, freq:30, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:300, order:4, type:"LinkwitzRiley"}},
       {name:"2. MEDIOS (MID)", chs:[2,3], color:"#4ade80", hp:{on:true, freq:300, order:4, type:"LinkwitzRiley"}, lp:{on:true, freq:3000, order:4, type:"LinkwitzRiley"}},
@@ -1366,13 +1433,14 @@ function applyTopologyToUI(ways) {
   const st = document.getElementById("studio-ch-tabs"); if (st) st.innerHTML = "";
   const mg = document.querySelector(".meters-grid");
   if (mg) {
-    const cols = ways === 2 ? ["var(--graves)","var(--graves)","var(--agudos)","var(--agudos)"]
-      : (ways === 4 ? ["#c084fc","#c084fc","var(--graves)","var(--graves)","var(--medios)","var(--medios)","var(--agudos)","var(--agudos)"]
-      : ["var(--graves)","var(--graves)","var(--medios)","var(--medios)","var(--agudos)","var(--agudos)"]);
-    const lbls = ways === 2 ? ["GR L","GR R","AG L","AG R"]
-      : (ways === 4 ? ["SUB L","SUB R","GR L","GR R","MD L","MD R","AG L","AG R"]
-      : ["GR L","GR R","MD L","MD R","AG L","AG R"]);
-    mg.innerHTML = lbls.map((l, i) => `<div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m${i}" style="background:${cols[i]}"></div></div><span>${l}</span></div>`).join("");
+    mg.innerHTML = stripNames.map((name, i) => {
+      const label = name.replace(/^OUT\s+\d+\s*\(/, "").replace(/\)$/, "");
+      const color = label.includes("SUB") ? "#c084fc"
+        : label.includes("GR") ? "var(--graves)"
+        : label.includes("MD") ? "var(--medios)"
+        : "var(--agudos)";
+      return `<div class="meter-col"><div class="meter-bar-bg"><div class="meter-fill" id="m${i}" style="background:${color}"></div></div><span>${label}</span></div>`;
+    }).join("");
   }
   buildStrips();
   buildAlignBoard(); if(typeof syncDelayRefOptions==='function') syncDelayRefOptions();
@@ -1380,11 +1448,71 @@ function applyTopologyToUI(ways) {
   renderXover3Cards();
 }
 
+function resolveActiveTopology(topology, strips) {
+  const stripTopology = strips.topology || {};
+  const outputCount = strips.outputs.length;
+  const profileHint = topology.profile || stripTopology.profile;
+  const waysHint = Number(topology.ways || stripTopology.ways);
+  const inferredProfile = outputCount === 5 ? "2v+sub"
+    : outputCount === 7 ? "3v+sub"
+      : outputCount === 6
+        ? (profileHint === "2v+sub" || (!profileHint && waysHint === 2) ? "2v+sub" : "3v")
+        : outputCount === 8
+          ? (profileHint === "3v+sub" || (!profileHint && waysHint === 3) ? "3v+sub" : "4v")
+          : outputCount === 4 ? "2v"
+            : profileHint || `${waysHint || 3}v`;
+  const inferredWays = Number(inferredProfile.match(/^([234])v/)?.[1]) || waysHint || 3;
+  const stereoLabels = {
+    "2v": ["GR L", "GR R", "AG L", "AG R"],
+    "2v+sub": outputCount === 5
+      ? ["GR L", "GR R", "AG L", "AG R", "SUB"]
+      : ["GR L", "GR R", "AG L", "AG R", "SUB L", "SUB R"],
+    "3v": ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R"],
+    "3v+sub": outputCount === 7
+      ? ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R", "SUB"]
+      : ["GR L", "GR R", "MD L", "MD R", "AG L", "AG R", "SUB L", "SUB R"],
+    "4v": ["SUB L", "SUB R", "GR L", "GR R", "MD L", "MD R", "AG L", "AG R"]
+  };
+  const suppliedOutputs = [topology.outputs, stripTopology.outputs]
+    .find(outputs => Array.isArray(outputs) && outputs.length === outputCount);
+  const labels = stereoLabels[inferredProfile] || [];
+  const outputs = suppliedOutputs || strips.outputs.map((output, index) =>
+    `OUT ${output.ch + 1} (${labels[index] || `CH ${output.ch + 1}`})`
+  );
+  const activeTopology = {
+    ...stripTopology,
+    ...topology,
+    profile: inferredProfile,
+    ways: inferredWays,
+    channels: outputCount,
+    outputs
+  };
+  return activeTopology;
+}
+
 async function loadSystemTopology() {
-  try {
-    const r = await fetch("/api/topology"), d = await r.json();
-    if (d.ok && d.ways) applyTopologyToUI(d.ways);
-  } catch (e) {}
+  const [topologyResponse, stripsResponse] = await Promise.all([
+    fetch("/api/topology"),
+    fetch("/api/strips")
+  ]);
+  const [topology, strips] = await Promise.all([
+    topologyResponse.json(),
+    stripsResponse.json()
+  ]);
+  if (!topologyResponse.ok || !topology.ok) {
+    throw new Error(topology.error || "No se pudo leer /api/topology");
+  }
+  if (!stripsResponse.ok || !strips.ok) {
+    throw new Error(strips.error || "No se pudo leer /api/strips");
+  }
+  if (!Array.isArray(strips.outputs)) {
+    throw new Error("/api/strips no incluye la lista de salidas");
+  }
+  const activeTopology = resolveActiveTopology(topology, strips);
+  stripCache = Object.fromEntries(strips.outputs.map(output => [output.ch, output]));
+  topologyLoaded = true;
+  applyTopologyToUI(activeTopology.ways, activeTopology);
+  await syncStrips(strips);
 }
 
 async function setSystemTopology(ways) {
@@ -1397,14 +1525,14 @@ async function setSystemTopology(ways) {
     });
     const d = await r.json();
     if (d.ok) {
-      applyTopologyToUI(ways);
-      if (m) m.innerText = `✓ Sistema operando en ${ways} vias (${ways*2} canales DAC8x).`;
-      updateAll();
+      await loadSystemTopology();
+      if (m) m.innerText = `✓ Sistema operando en ${currentTopology.profile} (${currentTopology.channels} canales DAC8x).`;
+      await updateAll();
     } else if (m) {
       m.innerText = `Error: ${d.error}`;
     }
-  } catch (e) {
-    if (m) m.innerText = "Error de conexion con DSP";
+  } catch (error) {
+    if (m) m.innerText = "Error: " + error.message;
   }
 }
 
@@ -2582,21 +2710,15 @@ async function clearUmikCal() {
 // --- Sincronizacion total al cambiar numero de vias (2, 3 o 4 vias) ---
 let activeWaysCount = 3;
 const _origApplyTopology = (typeof applyTopologyToUI === "function") ? applyTopologyToUI : null;
-applyTopologyToUI = function(ways) {
+applyTopologyToUI = function(ways, topology = {}) {
   activeWaysCount = Number(ways) || 3;
-  if (activeWaysCount === 2) {
-    stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (AG L)", "OUT 4 (AG R)"];
-  } else if (activeWaysCount === 4) {
-    stripNames = ["OUT 1 (SUB L)", "OUT 2 (SUB R)", "OUT 3 (GR L)", "OUT 4 (GR R)", "OUT 5 (MD L)", "OUT 6 (MD R)", "OUT 7 (AG L)", "OUT 8 (AG R)"];
-  } else {
-    stripNames = ["OUT 1 (GR L)", "OUT 2 (GR R)", "OUT 3 (MD L)", "OUT 4 (MD R)", "OUT 5 (AG L)", "OUT 6 (AG R)"];
-  }
+  if (Array.isArray(topology.outputs)) stripNames = topology.outputs.slice();
   const sb = document.getElementById("strips-board");
   if (sb) sb.innerHTML = "";
   const ab = document.getElementById("align-list");
   const stTabs = document.getElementById("studio-ch-tabs"); if (stTabs) stTabs.innerHTML = "";
   if (ab) ab.innerHTML = "";
-  if (_origApplyTopology) _origApplyTopology(ways);
+  if (_origApplyTopology) _origApplyTopology(ways, topology);
   if (typeof renderRoutingMatrix === "function") renderRoutingMatrix();
   if (typeof refreshPeqLibrary === "function") refreshPeqLibrary();
   if (typeof loadCamillaInspector === "function") loadCamillaInspector();
