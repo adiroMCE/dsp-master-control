@@ -106,26 +106,94 @@ def get_strips():
 
 @dsp_bp.route("/api/strip_set", methods=("POST",))
 def strip_set():
-    d = request.json
-    ch, param, val = int(d.get("ch")), d.get("param"), d.get("val")
-    c = get_cdsp()
-    cfg = c.config.active()
-    m = cfg.get("mixers").get("stereo_a_3vias").get("mapping")
-    s = m[ch].get("sources")[0]
-    d_names = get_delay_names(len(m))
-    if param == "in_ch":
-        s["channel"] = int(val)
-    elif param == "gain":
-        s["gain"] = max(-30.0, min(6.0, float(val)))
-    elif param == "inverted":
-        s["inverted"] = not s.get("inverted", False)
-    elif param == "mute":
-        s["mute"] = not s.get("mute", False)
-    elif param == "delay":
-        cfg.get("filters").get(d_names[ch]).get("parameters")["delay"] = max(0.0, round(float(val), 3))
-    c.config.set_active(cfg)
-    c.disconnect()
-    return jsonify({"ok": True})
+    import subprocess
+    import tempfile
+    import yaml
+
+    c = None
+    temp_path = None
+    try:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("Se requiere un objeto JSON")
+        ch, param, val = int(data.get("ch")), data.get("param"), data.get("val")
+
+        c = get_cdsp()
+        cfg = c.config.active()
+        mapping = cfg.get("mixers", {}).get("stereo_a_3vias", {}).get("mapping", [])
+        row = next(
+            (item for item in mapping if item.get("dest") == ch),
+            None,
+        )
+        if row is None:
+            raise ValueError(f"Canal de salida no válido: {ch}")
+        sources = row.get("sources")
+        if not isinstance(sources, list) or not sources:
+            raise ValueError(f"El canal {ch} no tiene fuentes válidas")
+
+        d_names = get_delay_names(len(mapping))
+        if param == "in_ch":
+            sources[0]["channel"] = int(val)
+        elif param == "gain":
+            if "delta" in data:
+                delta = float(data["delta"])
+                current_gain = float(sources[0].get("gain", 0.0))
+                requested_gain = current_gain + delta
+            else:
+                requested_gain = float(val)
+            if not math.isfinite(requested_gain):
+                raise ValueError("La ganancia debe ser un número finito")
+            gain = round(max(-30.0, min(6.0, requested_gain)), 2)
+            for source in sources:
+                source["gain"] = gain
+        elif param == "inverted":
+            inverted = not bool(sources[0].get("inverted", False))
+            for source in sources:
+                source["inverted"] = inverted
+        elif param == "mute":
+            current_mute = bool(row.get("mute", False)) or any(
+                bool(source.get("mute", False)) for source in sources
+            )
+            muted = not current_mute
+            row["mute"] = muted
+            for source in sources:
+                source["mute"] = muted
+        elif param == "delay":
+            cfg.get("filters").get(d_names[ch]).get("parameters")["delay"] = max(0.0, round(float(val), 3))
+        else:
+            raise ValueError(f"Parámetro no válido: {param}")
+
+        active_config_path = "/home/diro/camilladsp/active_config.yml"
+        temp_fd, temp_path = tempfile.mkstemp(
+            prefix=".active_config_",
+            suffix=".yml",
+            dir=os.path.dirname(active_config_path),
+        )
+        with os.fdopen(temp_fd, "w", encoding="utf-8") as temp_file:
+            yaml.safe_dump(cfg, temp_file, sort_keys=False, allow_unicode=True)
+
+        os.chmod(temp_path, os.stat(active_config_path).st_mode)
+        validation = subprocess.run(
+            ["camilladsp", "-c", temp_path],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if validation.returncode != 0:
+            error = validation.stderr.strip() or validation.stdout.strip()
+            raise ValueError(f"Configuración CamillaDSP no válida: {error}")
+
+        os.replace(temp_path, active_config_path)
+        temp_path = None
+        c.config.set_active(cfg)
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)})
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
+        if c is not None:
+            c.disconnect()
 
 @dsp_bp.route("/api/fir/files", methods=("GET", "POST"))
 def fir_files():
