@@ -767,8 +767,11 @@
       <div class="rtaeq-bottom">
         <div class="rtaeq-toolbar">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;" id="studio-ch-tabs"></div>
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;gap:4px;background:rgba(0,0,0,0.35);padding:2px;border-radius:6px;border:1px solid var(--border);"><button class="s-btn on" id="btn-eqmode-peq" style="width:auto;padding:4px 9px;" onclick="setStudioEqMode('peq')">Paramétrico</button><button class="s-btn" id="btn-eqmode-geq" style="width:auto;padding:4px 9px;" onclick="setStudioEqMode('geq')">Gráfico 30 Bandas</button></div><button class="tab-btn" id="btn-studio-add" onclick="studioAddBand()">+ Añadir Filtro</button><button class="tab-btn" id="btn-studio-flat" style="display:none;" onclick="resetStudioGeq()">Plano (0 dB)</button>
+            <button class="tab-btn" id="btn-studio-flat-channel" onclick="studioPeqBackupAction('flat_channel')">Flat Canal</button>
+            <button class="tab-btn" id="btn-studio-flat-all" onclick="studioPeqBackupAction('flat_all')">Flat Todo</button>
+            <button class="tab-btn" id="btn-studio-restore-eq" onclick="studioPeqBackupAction('restore')">Restaurar EQ</button>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--muted);cursor:pointer;"><input type="checkbox" id="studio-auto-apply" checked style="accent-color:var(--accent);">Auto-Aplicar</label><button class="tab-btn active" onclick="studioSavePeq()">Aplicar en CamillaDSP</button><span id="studio-msg" style="font-size:0.75rem;color:var(--accent);"></span>
           </div>
         </div>
@@ -822,9 +825,9 @@
 
 <div class="modal-bg" id="peqModal">
   <div class="modal-box">
-    <div class="modal-top">
+    <div class="modal-top peq-modal-top">
       <h3 id="peqTitle" style="color:var(--accent);">Parametric EQ</h3>
-      <div style="display:flex;gap:10px;">
+      <div class="peq-modal-actions">
         <select id="peqPresetSelect" style="background:var(--card);color:var(--accent);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:0.76rem;max-width:240px;"><option value="">-- Curvas AutoEq / Altavoces --</option></select>
         <button class="tab-btn" onclick="applyPeqPreset()">Cargar Curva</button>
         <button class="tab-btn" onclick="saveCurrentPeqToLibrary()">Guardar Curva</button>
@@ -834,6 +837,7 @@
         <button class="tab-btn" onclick="closePeq()">Cerrar</button>
       </div>
     </div>
+    <div id="peq-save-msg" class="peq-save-message" role="status"></div>
     <canvas id="peqCanvas" width="880" height="260"></canvas>
     <div class="peq-list" id="peqList"></div>
   </div>

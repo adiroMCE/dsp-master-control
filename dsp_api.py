@@ -219,8 +219,123 @@ def get_strip_delay_name(cfg, ch):
 
 UI_STATE_PATH = Path("/home/diro/camilladsp/ui_state.json")
 ACTIVE_CONFIG_PATH = Path("/home/diro/camilladsp/active_config.yml")
+PEQ_BACKUP_PATH = Path("/home/diro/camilladsp/peq_backup.json")
 _THROTTLED_CACHE = {"checked_at": 0.0, "active": None, "value": None, "error": None}
 _THROTTLED_CACHE_LOCK = threading.Lock()
+
+def write_validated_config_temp(cfg):
+    import subprocess
+    import tempfile
+    import yaml
+
+    temp_fd, temp_path = tempfile.mkstemp(
+        prefix=".active_config_",
+        suffix=".yml",
+        dir=ACTIVE_CONFIG_PATH.parent,
+    )
+    try:
+        with os.fdopen(temp_fd, "w", encoding="utf-8") as temp_file:
+            yaml.safe_dump(cfg, temp_file, sort_keys=False, allow_unicode=True)
+        if ACTIVE_CONFIG_PATH.exists():
+            os.chmod(temp_path, ACTIVE_CONFIG_PATH.stat().st_mode & 0o777)
+        validation = subprocess.run(
+            ["camilladsp", "-c", temp_path],
+            cwd=ACTIVE_CONFIG_PATH.parent,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if validation.returncode != 0:
+            error = validation.stderr.strip() or validation.stdout.strip()
+            raise ValueError(error or "CamillaDSP rechazó la configuración activa")
+        return Path(temp_path)
+    except Exception:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+        raise
+
+def activate_and_persist_config(c, cfg):
+    temp_path = write_validated_config_temp(cfg)
+    try:
+        c.config.set_active(cfg)
+        os.replace(temp_path, ACTIVE_CONFIG_PATH)
+        temp_path = None
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink()
+
+def peq_filter_names(cfg, ch):
+    prefix = f"peq_ch{ch}_"
+    return {
+        name
+        for step in cfg.get("pipeline", [])
+        if isinstance(step, dict)
+        and step.get("type") == "Filter"
+        and ch in (step.get("channels") or [])
+        for name in (step.get("names") or [])
+        if isinstance(name, str) and name.startswith(prefix)
+    }
+
+def set_peq_pipeline_names(cfg, ch, active_names):
+    new_pipeline = []
+    insert_at = 0
+    for step in cfg.setdefault("pipeline", []):
+        if not isinstance(step, dict) or step.get("type") != "Filter":
+            if isinstance(step, dict) and step.get("type") == "Mixer":
+                insert_at = len(new_pipeline) + 1
+            new_pipeline.append(step)
+            continue
+
+        channels = step.get("channels") or []
+        names = step.get("names") or []
+        if ch not in channels or not isinstance(names, (list, tuple)):
+            new_pipeline.append(step)
+            continue
+
+        shared_names = [
+            name for name in names
+            if not isinstance(name, str) or not re.match(r"^peq_ch\d+_", name)
+        ]
+        for channel in channels:
+            channel_names = list(shared_names)
+            if channel != ch:
+                channel_names.extend(
+                    name for name in names
+                    if isinstance(name, str) and name.startswith(f"peq_ch{channel}_")
+                )
+            if channel_names:
+                channel_step = dict(step)
+                channel_step["channels"] = [channel]
+                channel_step["names"] = channel_names
+                new_pipeline.append(channel_step)
+            if channel == ch:
+                insert_at = len(new_pipeline)
+
+    if active_names:
+        new_pipeline.insert(
+            min(insert_at, len(new_pipeline)),
+            {"type": "Filter", "channels": [ch], "names": list(active_names)},
+        )
+    cfg["pipeline"] = new_pipeline
+
+def channel_peq_bands(cfg, ch):
+    prefix = f"peq_ch{ch}_"
+    active_names = peq_filter_names(cfg, ch)
+    bands = []
+    for name, filter_config in sorted((cfg.get("filters") or {}).items()):
+        if not name.startswith(prefix) or not isinstance(filter_config, dict):
+            continue
+        parameters = filter_config.get("parameters") or {}
+        bands.append({
+            "id": name,
+            "type": parameters.get("type", "Peaking"),
+            "freq": parameters.get("freq", 1000),
+            "gain": parameters.get("gain", 0.0),
+            "q": parameters.get("q", 1.41),
+            "enabled": name in active_names,
+        })
+    return bands
 
 def get_topology_info(cfg):
     mixers = cfg.get("mixers") or {}
@@ -1237,53 +1352,211 @@ def channel_xover(ch):
 
 @dsp_bp.route("/api/peq/<int:ch>", methods=("GET", "POST"))
 def channel_peq(ch):
-    c = get_cdsp()
-    cfg = c.config.active()
-    flt = cfg.setdefault("filters", {})
-    pipe = cfg.setdefault("pipeline", list())
-    prefix = f"peq_ch{ch}_"
+    c = None
+    try:
+        c = get_cdsp()
+        cfg = c.config.active()
+        active_channels = get_topology_info(cfg)["active_channels"]
+        if ch not in active_channels:
+            return jsonify({"ok": False, "error": f"Canal de salida no activo: {ch}"}), 404
 
-    if request.method == "GET":
-        bands = list()
-        for k, v in sorted(flt.items()):
-            if k.startswith(prefix):
-                p = v.get("parameters", {})
-                bands.append({
-                    "id": k,
-                    "type": p.get("type", "Peaking"),
-                    "freq": p.get("freq", 1000),
-                    "gain": p.get("gain", 0.0),
-                    "q": p.get("q", 1.41)
-                })
-        c.disconnect()
-        return jsonify({"ok": True, "ch": ch, "bands": bands})
+        if request.method == "GET":
+            return jsonify({"ok": True, "ch": ch, "bands": channel_peq_bands(cfg, ch)})
 
-    # Guardar bandas nuevas para ese canal
-    new_bands = request.json.get("bands", list())
-    # Eliminar filtros PEQ previos de ese canal
-    old_keys = tuple(k for k in flt.keys() if k.startswith(prefix))
-    for k in old_keys:
-        del flt[k]
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("bands"), list):
+            return jsonify({"ok": False, "error": "Se requiere una lista 'bands'"}), 400
 
-    new_names = list()
-    for idx, b in enumerate(new_bands):
-        fname = f"{prefix}{idx}"
-        ftype = b.get("type", "Peaking")
-        params = {"type": ftype, "freq": float(b.get("freq", 1000)), "q": float(b.get("q", 1.41))}
-        if ftype in ("Peaking", "Highshelf", "Lowshelf"):
-            params["gain"] = float(b.get("gain", 0.0))
-        flt[fname] = {"type": "Biquad", "parameters": params}
-        new_names.append(fname)
+        filters = cfg.setdefault("filters", {})
+        if not isinstance(filters, dict):
+            raise ValueError("La configuración de filtros no es válida")
+        prefix = f"peq_ch{ch}_"
+        normalized_bands = []
+        valid_types = {"Peaking", "Lowshelf", "Highshelf", "Lowpass", "Highpass"}
+        for index, band in enumerate(data["bands"]):
+            if not isinstance(band, dict):
+                raise ValueError(f"La banda {index + 1} debe ser un objeto")
+            filter_type = band.get("type", "Peaking")
+            if filter_type not in valid_types:
+                raise ValueError(f"Tipo de PEQ no válido en la banda {index + 1}")
+            try:
+                freq = float(band.get("freq", 1000))
+                q = float(band.get("q", 1.41))
+                gain = float(band.get("gain", 0.0))
+            except (TypeError, ValueError):
+                raise ValueError(f"Parámetros PEQ no válidos en la banda {index + 1}") from None
+            if not math.isfinite(freq) or not 20 <= freq <= 20000:
+                raise ValueError(f"La frecuencia de la banda {index + 1} debe estar entre 20 y 20000 Hz")
+            if not math.isfinite(q) or not 0.2 <= q <= 18:
+                raise ValueError(f"El Q de la banda {index + 1} debe estar entre 0.2 y 18")
+            if not math.isfinite(gain) or not -24 <= gain <= 12:
+                raise ValueError(f"La ganancia de la banda {index + 1} debe estar entre -24 y 12 dB")
+            enabled = band.get("enabled", True)
+            if not isinstance(enabled, bool):
+                raise ValueError(f"El estado de la banda {index + 1} debe ser booleano")
+            normalized_bands.append((filter_type, freq, q, gain, enabled))
 
-    # Actualizar pipeline del canal correspondiente
-    for step in pipe:
-        if step.get("type") == "Filter" and ch in step.get("channels", list()):
-            kept = list(n for n in step.get("names", list()) if not n.startswith(prefix))
-            step["names"] = kept + new_names
+        for name in tuple(filters):
+            if name.startswith(prefix):
+                del filters[name]
 
-    c.config.set_active(cfg)
-    c.disconnect()
-    return jsonify({"ok": True})
+        active_names = []
+        for index, (filter_type, freq, q, gain, enabled) in enumerate(normalized_bands):
+            name = f"{prefix}{index}"
+            parameters = {"type": filter_type, "freq": freq, "q": q}
+            if filter_type in ("Peaking", "Highshelf", "Lowshelf"):
+                parameters["gain"] = gain
+            filters[name] = {"type": "Biquad", "parameters": parameters}
+            if enabled:
+                active_names.append(name)
+
+        set_peq_pipeline_names(cfg, ch, active_names)
+        activate_and_persist_config(c, cfg)
+        return jsonify({"ok": True, "ch": ch, "bands": channel_peq_bands(cfg, ch)}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+    finally:
+        if c is not None:
+            c.disconnect()
+
+@dsp_bp.route("/api/peq/backup", methods=("POST",))
+def channel_peq_backup():
+    import copy
+    import json
+    import tempfile
+
+    c = None
+    try:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("Se requiere un objeto JSON")
+        action = data.get("action")
+        if action not in ("flat_channel", "flat_all", "restore"):
+            raise ValueError("Acción PEQ no válida")
+
+        c = get_cdsp()
+        cfg = c.config.active()
+        active_channels = get_topology_info(cfg)["active_channels"]
+        filters = cfg.setdefault("filters", {})
+        if not isinstance(filters, dict):
+            raise ValueError("La configuración de filtros no es válida")
+
+        if PEQ_BACKUP_PATH.exists():
+            backup = json.loads(PEQ_BACKUP_PATH.read_text(encoding="utf-8"))
+            if not isinstance(backup, dict) or not isinstance(backup.get("channels"), dict):
+                raise ValueError("El formato de peq_backup.json no es válido")
+        else:
+            backup = {"channels": {}}
+
+        if action == "restore":
+            if not backup["channels"]:
+                raise ValueError("No hay respaldo PEQ para restaurar")
+            changed_channels = []
+            for channel_key, saved in backup["channels"].items():
+                try:
+                    channel = int(channel_key)
+                except (TypeError, ValueError):
+                    raise ValueError("El respaldo contiene un canal PEQ no válido") from None
+                if (
+                    channel not in range(8)
+                    or not isinstance(saved, dict)
+                    or not isinstance(saved.get("filters"), dict)
+                    or not isinstance(saved.get("active"), list)
+                    or any(
+                        not isinstance(name, str) or not name.startswith(f"peq_ch{channel}_")
+                        for name in saved["filters"]
+                    )
+                    or any(
+                        not isinstance(name, str) or not name.startswith(f"peq_ch{channel}_")
+                        for name in saved["active"]
+                    )
+                ):
+                    raise ValueError("El respaldo PEQ contiene datos no válidos")
+
+                prefix = f"peq_ch{channel}_"
+                for name in tuple(filters):
+                    if name.startswith(prefix):
+                        del filters[name]
+                filters.update(copy.deepcopy(saved["filters"]))
+                set_peq_pipeline_names(
+                    cfg,
+                    channel,
+                    saved["active"] if channel in active_channels else [],
+                )
+                changed_channels.append(channel)
+        else:
+            if action == "flat_channel":
+                try:
+                    channel = int(data.get("ch"))
+                except (TypeError, ValueError):
+                    raise ValueError("Selecciona un canal de salida válido") from None
+                if channel not in active_channels:
+                    raise ValueError(f"Canal de salida no activo: {channel}")
+                channels_to_flat = [channel]
+            else:
+                channels_to_flat = list(active_channels)
+
+            if not channels_to_flat:
+                raise ValueError("La topología actual no tiene salidas activas")
+
+            changed_backup = False
+            for channel in channels_to_flat:
+                key = str(channel)
+                if key not in backup["channels"]:
+                    prefix = f"peq_ch{channel}_"
+                    backup["channels"][key] = {
+                        "filters": {
+                            name: copy.deepcopy(filter_config)
+                            for name, filter_config in filters.items()
+                            if name.startswith(prefix)
+                        },
+                        "active": sorted(peq_filter_names(cfg, channel)),
+                    }
+                    changed_backup = True
+            if changed_backup:
+                PEQ_BACKUP_PATH.parent.mkdir(parents=True, exist_ok=True)
+                temp_fd, temp_name = tempfile.mkstemp(
+                    prefix=".peq_backup_",
+                    suffix=".json",
+                    dir=PEQ_BACKUP_PATH.parent,
+                )
+                try:
+                    with os.fdopen(temp_fd, "w", encoding="utf-8") as backup_file:
+                        json.dump(backup, backup_file, indent=2, ensure_ascii=False)
+                        backup_file.write("\n")
+                    os.replace(temp_name, PEQ_BACKUP_PATH)
+                finally:
+                    if os.path.exists(temp_name):
+                        os.unlink(temp_name)
+
+            for channel in channels_to_flat:
+                prefix = f"peq_ch{channel}_"
+                for name, filter_config in filters.items():
+                    if not name.startswith(prefix) or not isinstance(filter_config, dict):
+                        continue
+                    parameters = filter_config.get("parameters")
+                    if (
+                        isinstance(parameters, dict)
+                        and parameters.get("type") in ("Peaking", "Lowshelf", "Highshelf")
+                    ):
+                        parameters["gain"] = 0.0
+                set_peq_pipeline_names(cfg, channel, [])
+            changed_channels = channels_to_flat
+
+        activate_and_persist_config(c, cfg)
+        return jsonify({
+            "ok": True,
+            "action": action,
+            "channels": {
+                str(channel): channel_peq_bands(cfg, channel)
+                for channel in changed_channels
+            },
+        }), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+    finally:
+        if c is not None:
+            c.disconnect()
 
 
 DEFAULT_FIR_SLOTS = [

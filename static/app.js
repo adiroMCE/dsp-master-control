@@ -96,15 +96,69 @@ function buildStrips() {
 
 let selectedPeqIdx = 0, draggingPeqIdx = -1, peqEventsBound = false;
 
+function studioOutputChannels() {
+  return Array.isArray(currentTopology?.active_channels)
+    ? currentTopology.active_channels
+    : stripNames.map((_, channel) => channel);
+}
+function outputNameForChannel(ch) {
+  const index = studioOutputChannels().indexOf(ch);
+  return currentTopology?.outputs?.[index] || stripNames[index] || `OUT ${ch + 1}`;
+}
+function normalizePeqBands(bands) {
+  return (bands || []).map(b => ({
+    type: b.type || "Peaking",
+    freq: Number(b.freq) || 100,
+    gain: Number(b.gain) || 0,
+    q: Number(b.q) || 1.41,
+    enabled: b.enabled !== false
+  }));
+}
+function syncPeqEditors(ch, bands) {
+  const normalized = normalizePeqBands(bands);
+  studioAllBands[ch] = normalized.map(b => ({...b}));
+  if (activePeqCh === ch && document.getElementById("peqModal")?.classList.contains("open")) {
+    peqBands = normalized.map(b => ({...b}));
+    selectedPeqIdx = Math.min(selectedPeqIdx, Math.max(0, peqBands.length - 1));
+    renderPeq();
+  }
+  if (studioActiveCh === ch) {
+    renderStudioBands();
+    if (studioEqMode === "geq") {
+      syncGeqFromBands();
+      renderStudioGeq();
+    }
+  }
+}
+async function saveChannelPeq(ch, bands) {
+  const response = await fetch("/api/peq/" + ch, {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({bands})
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw new Error(data.error || "No se pudo aplicar el PEQ");
+  syncPeqEditors(ch, data.bands || bands);
+  return data;
+}
+
 async function openPeq(ch) {
   activePeqCh = ch; selectedPeqIdx = 0;
-  document.getElementById("peqTitle").innerText = "Ecualizador Paramétrico — " + stripNames[ch];
+  document.getElementById("peqTitle").innerText = "Ecualizador Paramétrico — " + outputNameForChannel(ch);
   document.getElementById("peqModal").classList.add("open");
-  const r = await fetch("/api/peq/" + ch), d = await r.json();
-  peqBands = (d.ok && d.bands.length)
-    ? d.bands.map(b => ({type: b.type || "Peaking", freq: Number(b.freq) || 100, gain: Number(b.gain) || 0, q: Number(b.q) || 1.41, enabled: b.enabled !== false}))
-    : [{type:"Peaking", freq:120, gain:0, q:1.41, enabled:true}];
-  bindPeqCanvasEvents(); renderPeq(); loadPeqPresetsUi();
+  const message = document.getElementById("peq-save-msg");
+  if (message) message.innerText = "Cargando...";
+  try {
+    const response = await fetch("/api/peq/" + ch), data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "No se pudo cargar el PEQ");
+    const loadedBands = normalizePeqBands(data.bands);
+    studioAllBands[ch] = loadedBands.map(b => ({...b}));
+    peqBands = loadedBands.length ? loadedBands : [{type:"Peaking", freq:120, gain:0, q:1.41, enabled:true}];
+    if (message) message.innerText = "";
+    bindPeqCanvasEvents(); renderPeq(); loadPeqPresetsUi();
+  } catch (error) {
+    if (message) message.innerText = `Error: ${error.message}`;
+  }
 }
 function closePeq() { document.getElementById("peqModal").classList.remove("open"); }
 function addPeqBand() {
@@ -182,9 +236,14 @@ function renderPeq(keepFocus = false) {
   drawPeqCurve();
 }
 async function savePeq() {
-  const activeOnly = peqBands.filter(b => b.enabled !== false).map(({type, freq, gain, q}) => ({type, freq, gain, q}));
-  await fetch("/api/peq/" + activePeqCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands:activeOnly})});
-  closePeq();
+  const message = document.getElementById("peq-save-msg");
+  if (message) message.innerText = "Validando y aplicando...";
+  try {
+    await saveChannelPeq(activePeqCh, peqBands);
+    closePeq();
+  } catch (error) {
+    if (message) message.innerText = `Error: ${error.message}`;
+  }
 }
 async function openXover(ch) {
   activeXoverCh = ch;
@@ -1097,26 +1156,46 @@ function studioYToDb(y, H) { return Math.round((14 - Math.max(0, Math.min(1, y /
 
 async function initRtaEqTab() {
   const tabs = document.getElementById("studio-ch-tabs");
-  studioActiveCh = Math.max(0, Math.min(studioActiveCh, stripNames.length - 1));
-  if (tabs) tabs.innerHTML = stripNames.map((n, i) => `<button class="tab-btn ${i===studioActiveCh?'active':''}" id="st-tab-${i}" onclick="selectStudioCh(${i})">${n}</button>`).join("");
-  studioAllBands = {};
-  for (let c = 0; c < stripNames.length; c++) {
-    try { const r = await fetch("/api/peq/" + c), d = await r.json(); studioAllBands[c] = (d.ok && d.bands.length) ? d.bands : []; } catch (e) {}
+  const channels = studioOutputChannels();
+  if (!channels.length) {
+    if (tabs) tabs.innerHTML = "";
+    studioAllBands = {};
+    return;
   }
+  if (!channels.includes(studioActiveCh)) studioActiveCh = channels[0];
+  if (tabs) tabs.innerHTML = channels.map(ch => `<button class="tab-btn ${ch===studioActiveCh?'active':''}" id="st-tab-${ch}" onclick="selectStudioCh(${ch})">${outputNameForChannel(ch)}</button>`).join("");
+  studioAllBands = {};
+  await Promise.all(channels.map(async ch => {
+    try {
+      const response = await fetch("/api/peq/" + ch), data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "No se pudo cargar el PEQ");
+      studioAllBands[ch] = normalizePeqBands(data.bands);
+    } catch (error) {
+      studioAllBands[ch] = [];
+      console.error(`No se pudo cargar el PEQ del canal ${ch}`, error);
+    }
+  }));
   bindStudioEqEvents(); renderStudioBands();
 }
 function selectStudioCh(ch) { if (studioEqMode==='geq') setTimeout(() => { syncGeqFromBands(); renderStudioGeq(); }, 10);
   studioActiveCh = ch; studioSelBand = 0;
-  for (let c = 0; c < stripNames.length; c++) { const b = document.getElementById("st-tab-" + c); if (b) b.classList.toggle("active", c === ch); }
+  for (const channel of studioOutputChannels()) { const b = document.getElementById("st-tab-" + channel); if (b) b.classList.toggle("active", channel === ch); }
   renderStudioBands();
 }
 function studioAddBand() {
   const fs = [60, 150, 400, 1000, 3000, 8000], arr = studioAllBands[studioActiveCh];
-  arr.push({type:"Peaking", freq:fs[arr.length % fs.length], gain:0.0, q:1.41});
-  studioSelBand = arr.length - 1; renderStudioBands();
+  arr.push({type:"Peaking", freq:fs[arr.length % fs.length], gain:0.0, q:1.41, enabled:true});
+  studioSelBand = arr.length - 1; renderStudioBands(); scheduleStudioAutoSave();
 }
-function studioDelBand(i) { studioAllBands[studioActiveCh].splice(i, 1); studioSelBand = Math.max(0, Math.min(studioSelBand, studioAllBands[studioActiveCh].length - 1)); renderStudioBands(); }
-function studioUpdBand(i, f, v) { const b = studioAllBands[studioActiveCh][i]; if (!b) return; b[f] = f === "type" ? v : (parseFloat(v) || 0); studioSelBand = i; drawStudioEq(); scheduleStudioAutoSave(); }
+function studioDelBand(i) { studioAllBands[studioActiveCh].splice(i, 1); studioSelBand = Math.max(0, Math.min(studioSelBand, studioAllBands[studioActiveCh].length - 1)); renderStudioBands(); scheduleStudioAutoSave(); }
+function studioUpdBand(i, f, v) {
+  const b = studioAllBands[studioActiveCh][i];
+  if (!b) return;
+  b[f] = f === "type" ? v : (f === "enabled" ? Boolean(v) : (parseFloat(v) || 0));
+  studioSelBand = i;
+  renderStudioBands();
+  scheduleStudioAutoSave();
+}
 let studioSaveTimer = null;
 function scheduleStudioAutoSave() {
   const chk = document.getElementById("studio-auto-apply");
@@ -1127,10 +1206,41 @@ function scheduleStudioAutoSave() {
 async function studioSavePeq() {
   const m = document.getElementById("studio-msg");
   if (m) m.innerText = "Aplicando...";
-  const r = await fetch("/api/peq/" + studioActiveCh, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({bands: studioAllBands[studioActiveCh]})});
-  const d = await r.json();
-  if (m) m.innerText = d.ok ? "✓ Aplicado en DSP" : ("Error: " + (d.error || ""));
-  setTimeout(() => { if (m && m.innerText.startsWith("✓")) m.innerText = ""; }, 2000);
+  try {
+    await saveChannelPeq(studioActiveCh, studioAllBands[studioActiveCh] || []);
+    if (m) m.innerText = "✓ Aplicado en CamillaDSP y active_config.yml";
+    setTimeout(() => { if (m && m.innerText.startsWith("✓")) m.innerText = ""; }, 2000);
+  } catch (error) {
+    if (m) m.innerText = "Error: " + error.message;
+  }
+}
+
+async function studioPeqBackupAction(action) {
+  const message = document.getElementById("studio-msg");
+  const labels = {
+    flat_channel:"Poniendo a plano el canal...",
+    flat_all:"Respaldando y poniendo a plano todas las salidas...",
+    restore:"Restaurando el respaldo PEQ..."
+  };
+  if (message) message.innerText = labels[action] || "Aplicando...";
+  try {
+    const response = await fetch("/api/peq/backup", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action, ch:studioActiveCh})
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "No se pudo completar la operación PEQ");
+    Object.entries(data.channels || {}).forEach(([channel, bands]) => {
+      syncPeqEditors(Number(channel), bands);
+    });
+    const done = action === "flat_channel" ? "Canal respaldado y puesto a plano."
+      : action === "flat_all" ? "Salidas activas respaldadas y puestas a plano."
+        : "Respaldo PEQ restaurado en CamillaDSP y active_config.yml.";
+    if (message) message.innerText = `✓ ${done}`;
+  } catch (error) {
+    if (message) message.innerText = `Error: ${error.message}`;
+  }
 }
 
 
@@ -1245,10 +1355,25 @@ function renderStudioBands() {
   const g = document.getElementById("studio-bands-grid"); if (!g) return;
   const arr = studioAllBands[studioActiveCh] || [];
   if (!arr.length) {
-    g.innerHTML = `<div style="color:var(--muted);font-size:0.82rem;padding:10px;">Sin filtros PEQ en ${stripNames[studioActiveCh]}. Pulsa <strong>+ Añadir Filtro</strong> para crear uno.</div>`;
+    g.innerHTML = `<div style="color:var(--muted);font-size:0.82rem;padding:10px;">Sin filtros PEQ en ${outputNameForChannel(studioActiveCh)}. Pulsa <strong>+ Añadir Filtro</strong> para crear uno.</div>`;
     drawStudioEq(); return;
   }
-  g.innerHTML = arr.map((b, i) => ({b, i})).sort((a, z) => (Number(a.b.freq)||0) - (Number(z.b.freq)||0)).map(({b, i}) => `<div class="studio-band-card ${i===studioSelBand?'sel':''}" onclick="studioSelBand=${i};drawStudioEq();"><div style="width:10px;height:28px;border-radius:3px;background:${bandColors[i%bandColors.length]}"></div><select onchange="studioUpdBand(${i},'type',this.value)"><option value="Peaking" ${b.type==='Peaking'?'selected':''}>Peaking</option><option value="Lowshelf" ${b.type==='Lowshelf'?'selected':''}>Lowshelf</option><option value="Highshelf" ${b.type==='Highshelf'?'selected':''}>Highshelf</option><option value="Lowpass" ${b.type==='Lowpass'?'selected':''}>Lowpass</option><option value="Highpass" ${b.type==='Highpass'?'selected':''}>Highpass</option></select><div><small style="color:var(--muted)">Freq</small><input type="number" value="${Math.round(b.freq)}" step="5" oninput="studioUpdBand(${i},'freq',this.value)"></div><div><small style="color:var(--muted)">Gain</small><input type="number" value="${Number(b.gain).toFixed(1)}" step="0.5" oninput="studioUpdBand(${i},'gain',this.value)"></div><div><small style="color:var(--muted)">Q</small><input type="number" value="${Number(b.q).toFixed(2)}" step="0.1" oninput="studioUpdBand(${i},'q',this.value)"></div><button class="s-btn mut" onclick="event.stopPropagation();studioDelBand(${i})">✕</button></div>`).join("");
+  g.innerHTML = arr.map((b, i) => ({b, i})).sort((a, z) => (Number(a.b.freq)||0) - (Number(z.b.freq)||0)).map(({b, i}) => `
+    <div class="studio-band-card ${i===studioSelBand?'sel':''}" onclick="studioSelBand=${i};drawStudioEq();">
+      <div style="width:10px;height:28px;border-radius:3px;background:${bandColors[i%bandColors.length]}"></div>
+      <select onchange="studioUpdBand(${i},'type',this.value)">
+        <option value="Peaking" ${b.type==='Peaking'?'selected':''}>Peaking</option>
+        <option value="Lowshelf" ${b.type==='Lowshelf'?'selected':''}>Lowshelf</option>
+        <option value="Highshelf" ${b.type==='Highshelf'?'selected':''}>Highshelf</option>
+        <option value="Lowpass" ${b.type==='Lowpass'?'selected':''}>Lowpass</option>
+        <option value="Highpass" ${b.type==='Highpass'?'selected':''}>Highpass</option>
+      </select>
+      <div><small style="color:var(--muted)">Freq</small><input type="number" min="20" max="20000" value="${Math.round(b.freq)}" step="5" onchange="studioUpdBand(${i},'freq',this.value)"></div>
+      <div><small style="color:var(--muted)">Gain</small><input type="number" min="-24" max="12" value="${Number(b.gain).toFixed(1)}" step="0.5" onchange="studioUpdBand(${i},'gain',this.value)"></div>
+      <div><small style="color:var(--muted)">Q</small><input type="number" min="0.2" max="18" value="${Number(b.q).toFixed(2)}" step="0.1" onchange="studioUpdBand(${i},'q',this.value)"></div>
+      <label class="studio-band-enabled" onclick="event.stopPropagation()"><input type="checkbox" ${b.enabled !== false ? "checked" : ""} onchange="studioUpdBand(${i},'enabled',this.checked)">Activa</label>
+      <button class="s-btn mut" onclick="event.stopPropagation();studioDelBand(${i})">✕</button>
+    </div>`).join("");
   drawStudioEq();
 }
 
@@ -1258,7 +1383,7 @@ function bindStudioEqEvents() {
   cv.addEventListener("mousedown", e => { const p = getP(e), arr = studioAllBands[studioActiveCh]||[]; let best=-1, bd=26; arr.forEach((b,i)=>{const d=Math.hypot(p.x-studioFreqToX(b.freq,cv.width),p.y-studioDbToY(b.gain,cv.height));if(d<bd){bd=d;best=i;}}); if(best!==-1){studioSelBand=best;studioDragIdx=best;renderStudioBands();e.preventDefault();} });
   window.addEventListener("mousemove", e => { if(studioDragIdx<0)return; const b=studioAllBands[studioActiveCh][studioDragIdx]; if(!b)return; const p=getP(e); b.freq=studioXToFreq(p.x,cv.width); if(b.type!=="Lowpass"&&b.type!=="Highpass")b.gain=studioYToDb(p.y,cv.height); renderStudioBands(); e.preventDefault(); });
   window.addEventListener("mouseup", () => { if (studioDragIdx >= 0) { studioDragIdx = -1; scheduleStudioAutoSave(); } });
-  cv.addEventListener("wheel", e => { const b=(studioAllBands[studioActiveCh]||[])[studioSelBand]; if(!b)return; e.preventDefault(); b.q=Math.max(0.2,Math.min(18,Math.round((b.q+(e.deltaY<0?0.15:-0.15))*100)/100)); renderStudioBands(); }, {passive:false});
+  cv.addEventListener("wheel", e => { const b=(studioAllBands[studioActiveCh]||[])[studioSelBand]; if(!b)return; e.preventDefault(); b.q=Math.max(0.2,Math.min(18,Math.round((b.q+(e.deltaY<0?0.15:-0.15))*100)/100)); renderStudioBands(); scheduleStudioAutoSave(); }, {passive:false});
 }
 
 function drawStudioRta(pbRms) {
@@ -2273,7 +2398,7 @@ function syncGeqFromBands() {
   const arr = studioAllBands[studioActiveCh] || [];
   const gains = new Array(30).fill(0);
   arr.forEach(b => {
-    if (b.type === "Peaking") {
+    if (b.enabled !== false && b.type === "Peaking") {
       let bestIdx = 0, bestDiff = 1e9;
       isoFreqs31.forEach((f, i) => {
         const d = Math.abs(Math.log2(f / b.freq));
@@ -2753,13 +2878,13 @@ async function refreshPeqLibrary() {
     }
     const defGrid = document.getElementById("peq-defaults-grid");
     if (defGrid) {
-      const chs = [0, 1, 2, 3, 4, 5];
-      defGrid.innerHTML = chs.map((chIdx, i) => {
+      const channels = studioOutputChannels();
+      defGrid.innerHTML = channels.map(chIdx => {
         const curId = (d.defaults || {})[String(chIdx)] || "";
         const opts = `<option value="">-- Sin predeterminada --</option>` +
           peqPresetsCache.map(p => `<option value="${p.id}" ${p.id === curId ? "selected" : ""}>[${p.cat}] ${p.name}</option>`).join("");
         return `<div style="display:flex;flex-direction:column;gap:2px;">
-          <span style="font-size:0.7rem;color:#94a3b8;">${stripNames[i] || ("OUT " + (i+1))}</span>
+          <span style="font-size:0.7rem;color:#94a3b8;">${outputNameForChannel(chIdx)}</span>
           <select onchange="saveChannelDefaultPeq(${chIdx}, this.value)" style="background:#0b101b;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:3px 5px;font-size:0.72rem;">${opts}</select>
         </div>`;
       }).join("");
@@ -2839,19 +2964,22 @@ async function saveChannelDefaultPeq(chIdx, profId) {
 
 async function applyAllDefaultPeqs() {
   const defs = peqLibraryState.defaults || {};
+  const activeChannels = new Set(studioOutputChannels());
   const msg = document.getElementById("rew-imp-msg");
   if (msg) msg.innerText = "Aplicando curvas predeterminadas por canal...";
   for (const [chStr, profId] of Object.entries(defs)) {
-    if (!profId) continue;
+    const channel = Number(chStr);
+    if (!profId || !activeChannels.has(channel)) continue;
     const p = peqPresetsCache.find(x => x.id === profId);
     if (!p) continue;
-    await fetch("/api/peq/" + chStr, {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({bands: p.bands})
-    });
+    try {
+      await saveChannelPeq(channel, p.bands);
+    } catch (error) {
+      if (msg) msg.innerText = `Error en ${outputNameForChannel(channel)}: ${error.message}`;
+      return;
+    }
   }
-  if (msg) msg.innerText = "Curvas predeterminadas aplicadas en CamillaDSP";
+  if (msg) msg.innerText = "Curvas predeterminadas aplicadas en CamillaDSP y active_config.yml";
   if (typeof loadCamillaInspector === "function") loadCamillaInspector();
 }
 
