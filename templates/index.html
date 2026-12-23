@@ -686,65 +686,69 @@
     </div>
   </section>
 
-  <section id="tab-crossover" class="tab-content">
+  <section id="tab-crossover" class="tab-content" style="overflow-y:auto;max-height:calc(100vh - 64px);padding-bottom:0;">
     <div class="xover3-wrap">
       <div id="crossover-topology-status" style="flex:0 0 auto;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font-size:0.76rem;color:var(--accent);">Topología activa: cargando...</div>
-      <div class="card" id="topology-card" style="border-left:4px solid #c084fc;margin-bottom:8px;">
-        <h2 style="margin:0 0 4px;color:#c084fc;">Topología de crossover</h2>
-        <p style="font-size:0.76rem;color:var(--muted);margin:0 0 10px;">Selecciona el perfil; las salidas activas se sincronizan en todo el sistema.</p>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;align-items:end;">
-          <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Perfil
-            <select id="topo-profile" onchange="updateTopologyControls()" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
-              <option value="2v">2 Vías · 4 canales</option>
-              <option value="2v+sub">2 Vías + Sub</option>
-              <option value="3v">3 Vías · 6 canales</option>
-              <option value="3v+sub">3 Vías + Sub</option>
-              <option value="4v">4 Vías · 8 canales</option>
-            </select>
-          </label>
-          <div id="topology-sub-controls" style="display:none;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Modo de sub
-              <select id="topo-sub-mode" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
-                <option value="mono">Sub Mono · 1 salida</option>
-                <option value="stereo">Sub Estéreo · 2 salidas</option>
+      <div class="xover3-config">
+        <div class="card" id="topology-card" style="border-left:4px solid #c084fc;">
+          <h2 style="margin:0 0 4px;color:#c084fc;">Topología de crossover</h2>
+          <p style="font-size:0.76rem;color:var(--muted);margin:0 0 10px;">Selecciona el perfil; las salidas activas se sincronizan en todo el sistema.</p>
+          <div class="topology-controls" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;align-items:end;">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Perfil
+              <select id="topo-profile" onchange="updateTopologyControls()" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
+                <option value="2v">2 Vías · 4 canales</option>
+                <option value="2v+sub">2 Vías + Sub</option>
+                <option value="3v">3 Vías · 6 canales</option>
+                <option value="3v+sub">3 Vías + Sub</option>
+                <option value="4v">4 Vías · 8 canales</option>
               </select>
             </label>
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Corte Sub Hz
-              <input id="topo-sub-freq" type="number" min="20" max="20000" step="1" value="100" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--muted);padding:8px 0;">
-              <input id="topo-sub-inv" type="checkbox" style="accent-color:var(--accent);"> Invertir fase sub
-            </label>
+            <div id="topology-sub-controls" style="display:none;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">
+              <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Modo de sub
+                <select id="topo-sub-mode" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
+                  <option value="mono">Sub Mono · 1 salida</option>
+                  <option value="stereo">Sub Estéreo · 2 salidas</option>
+                </select>
+              </label>
+              <label style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;color:var(--muted);">Corte Sub Hz
+                <input id="topo-sub-freq" type="number" min="20" max="20000" step="1" value="100" style="background:#161e2e;color:#fff;border:1px solid #334361;padding:8px;border-radius:6px;">
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--muted);padding:8px 0;">
+                <input id="topo-sub-inv" type="checkbox" style="accent-color:var(--accent);"> Invertir fase sub
+              </label>
+            </div>
+            <button class="tab-btn active" id="topo-apply" onclick="setSystemTopology()" style="padding:10px 6px;">Aplicar Topología</button>
           </div>
-          <button class="tab-btn active" id="topo-apply" onclick="setSystemTopology()" style="padding:10px 6px;">Aplicar Topología</button>
+          <div id="topo-msg" style="margin-top:6px;font-size:0.75rem;color:var(--accent);min-height:1.1em;"></div>
         </div>
-        <div id="topo-msg" style="margin-top:6px;font-size:0.75rem;color:var(--accent);min-height:1.1em;"></div>
+
+        <div class="card" id="driver-limits-card" style="border-left:4px solid #c084fc;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <div>
+              <h2 style="color:#c084fc;margin:0;">Proteccion de Drivers — Limites Seguros</h2>
+              <p style="font-size:0.75rem;color:var(--muted);">Frecuencia minima (HP) y maxima (LP) permitida por via activa.</p>
+            </div>
+            <button class="tab-btn active" onclick="saveDriverLimits()">Guardar Limites</button>
+          </div>
+          <div id="driver-limits-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
+          <div id="limits-msg" style="font-size:0.76rem;color:var(--accent);min-height:1.2em;margin-top:6px;"></div>
+        </div>
       </div>
 
-      <div class="card" id="driver-limits-card" style="border-left:4px solid #c084fc;margin-bottom:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <div>
-            <h2 style="color:#c084fc;margin:0;">Proteccion de Drivers — Limites Seguros</h2>
-            <p style="font-size:0.75rem;color:var(--muted);">Frecuencia minima (HP) y maxima (LP) permitida por via activa.</p>
+      <div class="xover3-main">
+        <div class="xover3-toolbar" style="display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:6px 12px;flex-wrap:wrap;gap:8px;">
+          <span style="font-size:0.76rem;color:var(--muted);">Arrastra las burbujas (<strong>HP</strong> / <strong>LP</strong>) o haz <strong>clic derecho</strong> para pendiente y tipo.</span>
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+            <span id="xover3-msg" style="font-size:0.75rem;color:var(--accent);"></span>
+            <label style="font-size:0.76rem;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xover3-link-lr" checked style="accent-color:var(--accent);">Vincular L+R</label>
+            <button class="tab-btn active" style="padding:5px 12px;font-size:0.78rem;" onclick="applyXover3All()">Aplicar Crossover</button>
           </div>
-          <button class="tab-btn active" onclick="saveDriverLimits()">Guardar Limites</button>
         </div>
-        <div id="driver-limits-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
-        <div id="limits-msg" style="font-size:0.76rem;color:var(--accent);min-height:1.2em;margin-top:6px;"></div>
-      </div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:6px 12px;">
-        <span style="font-size:0.76rem;color:var(--muted);">Arrastra las burbujas (<strong>HP</strong> / <strong>LP</strong>) o haz <strong>clic derecho</strong> para pendiente y tipo.</span>
-        <div style="display:flex;gap:12px;align-items:center;">
-          <span id="xover3-msg" style="font-size:0.75rem;color:var(--accent);"></span>
-          <label style="font-size:0.76rem;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xover3-link-lr" checked style="accent-color:var(--accent);">Vincular L+R</label>
-          <button class="tab-btn active" style="padding:5px 12px;font-size:0.78rem;" onclick="applyXover3All()">Aplicar Crossover</button>
+        <div class="rtaeq-box">
+          <canvas id="xover3Canvas" width="1100" height="235" style="width:100%;min-height:240px;display:block;cursor:grab;"></canvas>
         </div>
+        <div class="xover3-grid" id="xover3-cards"></div>
       </div>
-      <div class="rtaeq-box">
-        <canvas id="xover3Canvas" width="1100" height="235" style="width:100%;height:430px;display:block;cursor:grab;"></canvas>
-      </div>
-      <div class="xover3-grid" id="xover3-cards"></div>
     </div>
     <div id="xoverCtxMenu"></div>
   </section>
@@ -807,7 +811,7 @@
         </div>
         <div style="border-top:1px solid var(--border);padding-top:12px;background:rgba(0,0,0,0.22);padding:12px;border-radius:8px;">
           <h2>Persistencia en CamillaDSP</h2>
-          <p style="font-size:0.75rem;color:var(--muted);margin:4px 0 10px;">Vuelca la configuración activa al archivo de arranque <code style="color:var(--accent);">crossover_3vias.yml</code> para conservarla tras reiniciar.</p>
+          <p style="font-size:0.75rem;color:var(--muted);margin:4px 0 10px;">Vuelca la configuración activa al archivo de arranque <code style="color:var(--accent);">active_config.yml</code> para conservarla tras reiniciar.</p>
           <button class="tab-btn active" style="width:100%;padding:11px;font-size:0.86rem;" onclick="savePermanentYaml()">GUARDAR EN YAML PERMANENTE</button>
           <div id="yaml-save-msg" style="margin-top:8px;font-size:0.76rem;color:var(--accent);min-height:1.2em;"></div>
         </div>

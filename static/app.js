@@ -1015,7 +1015,7 @@ async function loadSystemPreset(slot){
 async function savePermanentYaml(){
   const m=document.getElementById("yaml-save-msg");m.innerText="Guardando YAML...";
   const r=await fetch("/api/save_yaml",{method:"POST"}),d=await r.json();
-  m.innerText=d.ok?"Guardado permanente en crossover_3vias.yml (.bak creado).":`Error: ${d.error}`;
+  m.innerText=d.ok?"Guardado permanente en active_config.yml.":`Error: ${d.error}`;
 }
 
 async function saveActiveYaml(){
@@ -1143,6 +1143,8 @@ let xover3Drag = null, xover3Bound = false;
 
 async function initXover3Tab() {
   if (!topologyLoaded) await loadSystemTopology();
+  bindXover3Events();
+  renderXover3Cards();
   for (let w = 0; w < xover3State.length; w++) {
     try {
       const r = await fetch("/api/xover/" + xover3State[w].chs[0]), d = await r.json();
@@ -1164,7 +1166,6 @@ async function initXover3Tab() {
       }
     } catch (e) {}
   }
-  bindXover3Events();
   renderXover3Cards();
 }
 

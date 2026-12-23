@@ -1404,27 +1404,45 @@ def fir_profile():
         return jsonify({"ok": False, "error": str(exc)}), 200
 
 
-import json, shutil, yaml
+import json, yaml
 
-ACTIVE_YAML_PATH = "/home/diro/camilladsp/configs/crossover_3vias.yml"
 PRESETS_JSON_PATH = "/home/diro/camilladsp/configs/presets.json"
 
 @dsp_bp.route("/api/save_yaml", methods=("POST",))
 def save_yaml():
+    import subprocess
+
     c = None
+    temp_path = ACTIVE_CONFIG_PATH.with_name(ACTIVE_CONFIG_PATH.name + ".tmp")
     try:
         c = get_cdsp()
-        try:
-            cfg = c.config.active()
-            if os.path.isfile(ACTIVE_YAML_PATH):
-                shutil.copy2(ACTIVE_YAML_PATH, ACTIVE_YAML_PATH + ".bak")
-            with open(ACTIVE_YAML_PATH, "w", encoding="utf-8") as f:
-                yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=True)
-            return jsonify({"ok": True, "path": ACTIVE_YAML_PATH}), 200
-        finally:
-            c.disconnect()
+        cfg = c.config.active()
+        c.disconnect()
+        c = None
+
+        with temp_path.open("w", encoding="utf-8") as temp_file:
+            yaml.safe_dump(cfg, temp_file, sort_keys=False, allow_unicode=True)
+
+        validation = subprocess.run(
+            ["camilladsp", "-c", str(temp_path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if validation.returncode != 0:
+            error = validation.stdout.strip() or validation.stderr.strip()
+            raise ValueError(error or "CamillaDSP rechazó la configuración activa")
+
+        os.replace(temp_path, ACTIVE_CONFIG_PATH)
+        return jsonify({"ok": True, "path": str(ACTIVE_CONFIG_PATH)}), 200
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 200
+    finally:
+        if temp_path.exists():
+            temp_path.unlink()
+        if c is not None:
+            c.disconnect()
 
 @dsp_bp.route("/api/save_active_yaml", methods=("POST",))
 def save_active_yaml():
